@@ -868,7 +868,7 @@ function buildAllPages(D){
       '<div class="sec">Meetbonnen &mdash; '+fdM.join(' &amp; ')+'</div>'+
       '<div class="ibox ibl"><div class="it">&#8505;&#65039; Freshdesk meetbon-koppeling (read-only)</div><p>Zoekt per order (op <strong>Meetservice ordernummer</strong>) het bijbehorende meetoverzicht-ticket op via een eenmalige, gecachete ticket-index, en haalt daarna de interne meetbon (PDF) op en leest de tekst uit. Alleen voor de huidige en vorige maand. Vereist een API-key &mdash; zie &#9881;&#65039; Instellingen.</p></div>'+
       '<div id="fdIndexBanner"></div>'+
-      '<div class="scr"><table><thead><tr><th>Klant</th><th>Order</th><th>Adviseur</th><th class="sortable" onclick="toggleFdSort()" title="Sorteer op datum">Datum meting <span id="fdSortIcon">&#8597;</span></th><th>Maand</th><th>Meetbon</th></tr></thead><tbody id="fdTbody"></tbody></table></div>'
+      '<div class="scr"><table><thead><tr><th>Klant</th><th>Order</th><th>Adviseur</th><th>Bedrag</th><th class="sortable" onclick="toggleFdSort()" title="Sorteer op datum">Datum meting <span id="fdSortIcon">&#8597;</span></th><th>Maand</th><th>Meetbon</th></tr></thead><tbody id="fdTbody"></tbody></table></div>'
     );
     renderFdTable();
     ensureMeetbonIndex().then(renderFdTable).catch(renderFdTable);
@@ -1412,8 +1412,8 @@ function renderFdTable(){
     else if(!_meetbonIndex)action='<span style="color:#aaa;font-size:11px">index laden…</span>';
     else if(!match)action='<span style="color:#bbb;font-size:11px">Nog geen meetbon gevonden</span>';
     else action=(match.type==='offerte'?'<span class="pill po" style="margin-right:6px">Offerte</span>':'')+'<button class="mb" onclick="openMeetbon(\''+match.ticketId+'\')">&#128196; Bekijk meetbon</button>';
-    return '<tr><td><strong>'+(r.klant||'—')+'</strong></td><td>'+(r.ordr||'—')+'</td><td>'+r.adv+'</td><td>'+(r.dtM||'—')+'</td><td>'+r.maand+'</td><td>'+action+'</td></tr>';
-  }).join('')||'<tr><td colspan="6" style="color:#999">Geen rijen gevonden voor deze maanden.</td></tr>';
+    return '<tr><td><strong>'+(r.klant||'—')+'</strong></td><td>'+(r.ordr||'—')+'</td><td>'+r.adv+'</td><td>'+(r.waarde?ef(r.waarde):'—')+'</td><td>'+(r.dtM||'—')+'</td><td>'+r.maand+'</td><td>'+action+'</td></tr>';
+  }).join('')||'<tr><td colspan="7" style="color:#999">Geen rijen gevonden voor deze maanden.</td></tr>';
   var icon=document.getElementById('fdSortIcon');
   if(icon)icon.innerHTML=FD_SORT.dir===1?'&#9650;':FD_SORT.dir===-1?'&#9660;':'&#8597;';
 }
