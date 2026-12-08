@@ -60,6 +60,12 @@ body{font-family:"Manrope",Arial,sans-serif;background:var(--bg);color:var(--dk)
 .monthsel-wrap label{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#bbb;margin-bottom:5px}
 .monthsel{width:100%;padding:8px 10px;border:1.5px solid var(--bd);border-radius:8px;font-family:inherit;font-size:12.5px;color:var(--dk);background:var(--wh);cursor:pointer}
 .monthsel:focus{outline:none;border-color:var(--or)}
+.daterange-wrap{border-top:none;padding-top:0}
+.daterange-row{display:flex;gap:6px;margin-bottom:8px}
+.dateinp{flex:1;min-width:0;padding:7px 6px;border:1.5px solid var(--bd);border-radius:8px;font-family:inherit;font-size:11.5px;color:var(--dk);background:var(--wh)}
+.dateinp:focus{outline:none;border-color:var(--or)}
+.daterange-btn{width:100%;padding:8px 10px;border:1.5px solid var(--or);border-radius:8px;font-family:inherit;font-size:12px;font-weight:700;color:var(--or);background:var(--wh);cursor:pointer}
+.daterange-btn:hover{background:var(--or);color:#fff}
 .tab:hover:not(.tu):not(.active){background:#faf9f7;color:var(--dk)}
 .sidebar-ov{display:none}
 @media(max-width:900px){
@@ -437,25 +443,26 @@ function attachProv(rows,wb){
   rows.forEach(function(r){if(r.ordr&&pm[r.ordr])r.prov=pm[r.ordr];});
 }
 // ── dataset ──────────────────────────────────────────────────────────────
+function calcStats(sub){
+  var n=sub.length,b=sub.filter(function(r){return r.isB;}).length;
+  var wi=sub.reduce(function(s,r){return s+r.waarde;},0);
+  var wb2=sub.filter(function(r){return r.isB;}).reduce(function(s,r){return s+r.waarde;},0);
+  var nr=sub.filter(function(r){return r.hasC;}).length;
+  var nb=sub.filter(function(r){return r.hasC&&r.isB;}).length;
+  var red={},bom={};
+  sub.filter(function(r){return !r.isB&&r.reden;}).forEach(function(r){red[r.reden]=(red[r.reden]||0)+1;});
+  sub.filter(function(r){return r.bom;}).forEach(function(r){bom[r.bom]=(bom[r.bom]||0)+1;});
+  var openK=sub.filter(function(r){return !r.hasC&&!r.isB;});
+  var days=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB;}).map(function(r){var d=Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000);return d>=0&&d<365?d:null;}).filter(function(d){return d!==null;});
+  var gemD=days.length?Math.round(days.reduce(function(a,b){return a+b;},0)/days.length*10)/10:0;
+  var snel=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB&&Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000)<=14;});
+  var laat=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB&&Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000)>14;});
+  return{n:n,b:b,niet:n-b,conv:n>0?r1(b/n*100):0,wi:Math.round(wi),wb:Math.round(wb2),cwi:wi>0?r1(wb2/wi*100):0,nr:nr,nb:nb,nc:nr>0?r1(nb/nr*100):0,red:red,bom:bom,gemD:gemD,snelConv:snel.length?r1(snel.filter(function(r){return r.isB;}).length/snel.length*100):0,laatConv:laat.length?r1(laat.filter(function(r){return r.isB;}).length/laat.length*100):0,openK:openK.length,openW:Math.round(openK.reduce(function(s,r){return s+r.waarde;},0))};
+}
 function buildDataset(rows,prevRows){
   var months=[...new Set(rows.map(function(r){return r.maand;}))].sort(function(a,b){return MORD.indexOf(a)-MORD.indexOf(b);});
   var adviseurs=[...new Set(rows.map(function(r){return r.adv;}))].filter(Boolean).sort();
-  function stats(sub){
-    var n=sub.length,b=sub.filter(function(r){return r.isB;}).length;
-    var wi=sub.reduce(function(s,r){return s+r.waarde;},0);
-    var wb2=sub.filter(function(r){return r.isB;}).reduce(function(s,r){return s+r.waarde;},0);
-    var nr=sub.filter(function(r){return r.hasC;}).length;
-    var nb=sub.filter(function(r){return r.hasC&&r.isB;}).length;
-    var red={},bom={};
-    sub.filter(function(r){return !r.isB&&r.reden;}).forEach(function(r){red[r.reden]=(red[r.reden]||0)+1;});
-    sub.filter(function(r){return r.bom;}).forEach(function(r){bom[r.bom]=(bom[r.bom]||0)+1;});
-    var openK=sub.filter(function(r){return !r.hasC&&!r.isB;});
-    var days=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB;}).map(function(r){var d=Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000);return d>=0&&d<365?d:null;}).filter(function(d){return d!==null;});
-    var gemD=days.length?Math.round(days.reduce(function(a,b){return a+b;},0)/days.length*10)/10:0;
-    var snel=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB&&Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000)<=14;});
-    var laat=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB&&Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000)>14;});
-    return{n:n,b:b,niet:n-b,conv:n>0?r1(b/n*100):0,wi:Math.round(wi),wb:Math.round(wb2),cwi:wi>0?r1(wb2/wi*100):0,nr:nr,nb:nb,nc:nr>0?r1(nb/nr*100):0,red:red,bom:bom,gemD:gemD,snelConv:snel.length?r1(snel.filter(function(r){return r.isB;}).length/snel.length*100):0,laatConv:laat.length?r1(laat.filter(function(r){return r.isB;}).length/laat.length*100):0,openK:openK.length,openW:Math.round(openK.reduce(function(s,r){return s+r.waarde;},0))};
-  }
+  var stats=calcStats;
   var MD={};
   months.forEach(function(m){MD[m]=stats(rows.filter(function(r){return r.maand===m;}));});
   var AD={};
@@ -564,6 +571,24 @@ function buildTabs(D){
     bar.appendChild(wrap);
     wrap.querySelector('select').addEventListener('change',function(){
       if(this.value)switchPage(this.value,null);
+    });
+    // eigen periode: zoek op een eigen van/tot-datumbereik (per dag)
+    var wrap2=document.createElement('div');
+    wrap2.className='monthsel-wrap daterange-wrap';
+    wrap2.innerHTML='<label>Eigen periode</label>'+
+      '<div class="daterange-row">'+
+      '<input type="date" id="dateFrom" class="dateinp">'+
+      '<input type="date" id="dateTo" class="dateinp">'+
+      '</div>'+
+      '<button type="button" class="daterange-btn" id="dateRangeBtn">Toon periode</button>';
+    bar.appendChild(wrap2);
+    wrap2.querySelector('#dateRangeBtn').addEventListener('click',function(){
+      var f=document.getElementById('dateFrom').value;
+      var t=document.getElementById('dateTo').value;
+      if(!f||!t){alert('Kies zowel een van- als een tot-datum.');return;}
+      if(f>t){alert('De van-datum moet voor (of gelijk aan) de tot-datum liggen.');return;}
+      renderCustomRangePage(S.data,f,t);
+      switchPage('custom',null);
     });
   }
   defsAfter.forEach(function(t){renderBtn(t,false);});
@@ -829,6 +854,11 @@ function buildAllPages(D){
     var pg=document.getElementById('pg_m_'+m);
     if(pg){pg.setAttribute('data-cadv',cAdvId);pg.setAttribute('data-cprov',cProvId);pg.setAttribute('data-wrap',wrapId);}
   });
+  // ── EIGEN PERIODE (aangevraagd dagbereik) ───────────────────────────────
+  addPage('custom',
+    '<div class="sec spu">Eigen periode</div>'+
+    '<div class="ibox ibl"><div class="it">&#8505;&#65039; Kies een periode</div><p>Selecteer in de zijbalk onder &quot;Per maand&quot; een van- en tot-datum en klik op &quot;Toon periode&quot; om Overzicht, Adviseurs en Provincie te bekijken voor precies die dagen.</p></div>'
+  );
   // ── MEETBONNEN (Freshdesk, read-only) ───────────────────────────────────
   var fdM=fdTargetMonths().filter(function(m){return D.months.indexOf(m)>-1;});
   if(fdM.length){
@@ -943,6 +973,70 @@ function initMonthCharts(D,m){
   var aph=Math.max(220,aps.length*38+60);
   var wrap=document.getElementById(wrapId);if(wrap)wrap.style.height=aph+'px';
   mkChart(cProvId,{type:'bar',data:{labels:aps.map(function(x){return x[0];}),datasets:[{data:aps.map(function(x){return x[1].c;}),backgroundColor:aps.map(function(x){return gc(x[1].c);})}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){return aps[ctx.dataIndex][1].c+'% ('+aps[ctx.dataIndex][1].b+'/'+aps[ctx.dataIndex][1].n+')';}}}},scales:{x:{min:0,max:110,ticks:{callback:function(v){return v+'%';}},grid:{color:'#f0f0f0'}},y:{ticks:{autoSkip:false,font:{size:10}}}}}});
+}
+// ── eigen periode (per dag) ─────────────────────────────────────────────────
+function fmtNL(iso){var p=iso.split('-');return p[2]+'-'+p[1]+'-'+p[0];}
+function renderCustomRangePage(D,fromStr,toStr){
+  if(!D)return;
+  var fromT=new Date(fromStr+'T00:00:00').getTime();
+  var toT=new Date(toStr+'T23:59:59').getTime();
+  var rows=D.rows.filter(function(r){var t=fdDateVal(r);return t!==null&&t>=fromT&&t<=toT;});
+  var AN=D.adviseurs;
+  var d=calcStats(rows);
+  var advR=AN.map(function(a){
+    var sub=rows.filter(function(r){return r.adv===a;});
+    if(!sub.length)return'';
+    var s=calcStats(sub);
+    return '<tr><td><strong>'+a+'</strong></td><td>'+s.n+'</td><td>'+s.b+'</td><td>'+s.niet+'</td><td>'+pc(s.conv)+'</td><td>'+ef(s.wi)+'</td><td>'+ef(s.wb)+'</td></tr>';
+  }).join('');
+  var pv={};
+  rows.filter(function(r){return r.prov;}).forEach(function(r){if(!pv[r.prov])pv[r.prov]={n:0,b:0};pv[r.prov].n++;if(r.isB)pv[r.prov].b++;});
+  Object.keys(pv).forEach(function(p){var v=pv[p];v.c=v.n>0?r1(v.b/v.n*100):0;});
+  var pvR=Object.entries(pv).sort(function(a,b){return b[1].n-a[1].n;}).map(function(e){
+    var p=e[0],v=e[1];
+    return '<tr><td><strong>'+p+'</strong></td><td>'+v.n+'</td><td>'+v.b+'</td><td>'+(v.n-v.b)+'</td><td>'+pc(v.c)+'</td></tr>';
+  }).join('');
+  var label=fmtNL(fromStr)+' t/m '+fmtNL(toStr);
+  var html=
+    '<div class="sec spu">Eigen periode &mdash; '+label+'</div>'+
+    (rows.length?'':'<div class="ibox ibl"><div class="it">&#8505;&#65039; Geen resultaten</div><p>Geen rijen gevonden met een &quot;datum meting&quot; in deze periode.</p></div>')+
+    '<div class="kg">'+
+    kpi('kp',d.n.toString(),'Ingemeten','')+
+    kpi('kp',d.b.toString(),'Besteld','van '+d.n+' metingen')+
+    kpi(d.conv>=75?'kg2':'kr','<span style="color:'+pHex(d.conv)+'">'+d.conv+'%</span>','Conversie','')+
+    kpi('',ef(d.wi),'Waarde ingemeten','','font-size:18px')+
+    kpi('',ef(d.wb),'Waarde besteld','','font-size:18px')+
+    kpi('',d.cwi+'%','Conv% waarde','')+
+    '</div>'+
+    '<div class="r2">'+
+    '<div class="cc"><div class="cct">Adviseurs &mdash; conv%</div><div style="height:260px"><canvas id="cCustAdv"></canvas></div></div>'+
+    '<div class="cc"><div class="cct">Provincie</div><div id="custProvWrap" style="position:relative"><canvas id="cCustProv"></canvas></div></div>'+
+    '</div>'+
+    '<div class="sec spu">Per adviseur</div>'+
+    '<div class="scr"><table><thead><tr><th>Adviseur</th><th>Ing.</th><th>Best.</th><th>Niet</th><th>Conv%</th><th>Waarde ing.</th><th>Waarde best.</th></tr></thead><tbody>'+
+    advR+
+    '<tr class="tr-tot"><td>Totaal</td><td>'+d.n+'</td><td>'+d.b+'</td><td>'+d.niet+'</td><td>'+pc(d.conv)+'</td><td>'+ef(d.wi)+'</td><td>'+ef(d.wb)+'</td></tr>'+
+    '</tbody></table></div>'+
+    '<div class="sec spu">Provincie</div>'+
+    '<div class="scr"><table><thead><tr><th>Provincie</th><th>Ingemeten</th><th>Besteld</th><th>Niet</th><th>Conversie</th></tr></thead><tbody>'+pvR+'</tbody></table></div>';
+  var pg=document.getElementById('pg_custom');
+  if(!pg){addPage('custom',html);}else{pg.innerHTML=html;}
+  setTimeout(function(){initCustomRangeCharts(AN,rows);},80);
+}
+function initCustomRangeCharts(AN,rows){
+  var ad={};
+  AN.forEach(function(a){var sub=rows.filter(function(r){return r.adv===a;});ad[a]=sub.length?calcStats(sub):null;});
+  var ac=AN.map(function(a){return ad[a]?pHex(ad[a].conv):'#ddd';});
+  mkChart('cCustAdv',{type:'bar',data:{labels:AN,datasets:[
+    {data:AN.map(function(a){return ad[a]?ad[a].conv:0;}),backgroundColor:ac,borderRadius:4}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){var a=AN[ctx.dataIndex];return ad[a]?ad[a].conv+'% ('+ad[a].b+'/'+ad[a].n+')':'—';}}}},scales:{x:{ticks:{autoSkip:false}},y:{min:0,max:100,grid:{color:'#f0f0f0'},ticks:{callback:function(v){return v+'%';}}}}}});
+  var pv={};
+  rows.filter(function(r){return r.prov;}).forEach(function(r){if(!pv[r.prov])pv[r.prov]={n:0,b:0};pv[r.prov].n++;if(r.isB)pv[r.prov].b++;});
+  Object.keys(pv).forEach(function(p){var v=pv[p];v.c=v.n>0?r1(v.b/v.n*100):0;});
+  var aps=Object.entries(pv).sort(function(a,b){return b[1].c-a[1].c;});
+  var aph=Math.max(220,aps.length*38+60);
+  var wrap=document.getElementById('custProvWrap');if(wrap)wrap.style.height=aph+'px';
+  mkChart('cCustProv',{type:'bar',data:{labels:aps.map(function(x){return x[0];}),datasets:[{data:aps.map(function(x){return x[1].c;}),backgroundColor:aps.map(function(x){return gc(x[1].c);})}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){return aps[ctx.dataIndex][1].c+'% ('+aps[ctx.dataIndex][1].b+'/'+aps[ctx.dataIndex][1].n+')';}}}},scales:{x:{min:0,max:110,ticks:{callback:function(v){return v+'%';}},grid:{color:'#f0f0f0'}},y:{ticks:{autoSkip:false,font:{size:10}}}}}});
 }
 // ── provincie ─────────────────────────────────────────────────────────────
 var _cP=null,_cPV=null;
