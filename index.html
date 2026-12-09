@@ -624,9 +624,17 @@ function renderDashboard(){
   document.getElementById('pages').innerHTML='';
   buildTabs(D);
   buildStaticPages(D);
-  // standaard: toon de huidige maand bij openen; de periode is leidend voor alle tabbladen
-  applyPeriod(quickRangeDates('month').from,quickRangeDates('month').to);
-  document.querySelectorAll('.qf').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-k')==='month');});
+  // Toon bij openen de laatst gekozen periode i.p.v. altijd terug te vallen op "Deze maand" —
+  // anders viel bijvoorbeeld een lopende "Dit jaar"-achtergrondophaal na elke herlaad stil,
+  // omdat die alleen doorloopt zolang die periode ook echt geselecteerd is.
+  var lastKey=null,lastRange=quickRangeDates('month');
+  try{
+    var saved=JSON.parse(localStorage.getItem('rd_last_period')||'null');
+    if(saved&&saved.type==='quick'&&quickRangeDates(saved.key)){lastKey=saved.key;lastRange=quickRangeDates(saved.key);}
+    else if(saved&&saved.type==='custom'&&saved.from&&saved.to){lastRange={from:saved.from,to:saved.to};}
+  }catch(e){}
+  applyPeriod(lastRange.from,lastRange.to);
+  document.querySelectorAll('.qf').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-k')===(lastKey||'month'));});
 }
 // ── tabs ──────────────────────────────────────────────────────────────────
 var QUICK_RANGES=[
@@ -657,12 +665,10 @@ function applyQuickRange(key,btn){
   document.querySelectorAll('.qf').forEach(function(b){b.classList.remove('active');});
   if(btn)btn.classList.add('active');
   applyPeriod(r.from,r.to);
+  try{localStorage.setItem('rd_last_period',JSON.stringify({type:'quick',key:key}));}catch(e){}
 }
 // De geselecteerde periode (snelle filter of eigen van/tot) is leidend voor alle
-// tabbladen (Overzicht, Adviseurs, Provincie, Adv. per regio, Nabellen, Actie nodig).
-// Meetbonnen/Productinzichten/Downloads blijven altijd op alle beschikbare data werken —
-// dat zijn losse features (Freshdesk-koppeling resp. persoonlijke export), niet de
-// periode-gefilterde verkoopcijfers.
+// tabbladen, inclusief Meetbonnen/Productinzichten/Besteldata (zie buildStaticPages()).
 function applyPeriod(fromStr,toStr){
   if(!S.data)return;
   var fromT=new Date(fromStr+'T00:00:00').getTime();
@@ -758,6 +764,7 @@ function buildTabs(D){
     if(f>t){alert('De van-datum moet voor (of gelijk aan) de tot-datum liggen.');return;}
     document.querySelectorAll('.qf').forEach(function(b){b.classList.remove('active');});
     applyPeriod(f,t);
+    try{localStorage.setItem('rd_last_period',JSON.stringify({type:'custom',from:f,to:t}));}catch(e){}
     cPop.classList.remove('open');
     cBtn.classList.remove('active');
   });
