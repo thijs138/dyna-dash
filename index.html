@@ -1063,7 +1063,7 @@ function orderDropzoneHTML(){
 function computeOrderJoin(st){
   var orders=st.orders||[];
   var byOrdr={};
-  (S.data?S.data.rows:[]).forEach(function(r){if(r.ordr&&!byOrdr[r.ordr])byOrdr[r.ordr]=r;});
+  (S.data?S.data.rows:[]).forEach(function(r){if(r.besteld&&!byOrdr[r.besteld])byOrdr[r.besteld]=r;});
   var matched=[],unmatched=0;
   orders.forEach(function(o){
     var mRow=o.id?byOrdr[o.id]:null;
