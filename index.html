@@ -10,7 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{--or:#F59901;--dk:#232323;--dk2:#2c2c2c;--lt:#F9CD92;--pu:#9c27b0;--bl:#1565c0;--gr:#27ae60;--rd:#e74c3c;--bg:#F9F7F4;--wh:#fff;--bd:#eee;
+:root{--or:#ff9900;--dk:#2d2d2d;--dk2:#2c2c2c;--lt:#F9CD92;--pu:#9c27b0;--bl:#1565c0;--gr:#27ae60;--rd:#e74c3c;--bg:#F9F7F4;--wh:#fff;--bd:#eee;
 --ink2:#52514e;--ink3:#898781;--grid:#e1e0d9;
 --good:#0ca30c;--warn:#fab219;--serious:#ec835a;--crit:#d03b3b;
 --c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c5:#e87ba4;--c6:#008300;--c7:#6250d6;--c8:#e34948;
@@ -20,7 +20,8 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"Manrope",Arial,sans-serif;background:var(--bg);color:var(--dk);font-size:13px}
 .hdr{background:var(--wh);padding:0 26px;display:flex;align-items:center;justify-content:space-between;min-height:62px;gap:10px;flex-wrap:wrap;box-shadow:0 1px 3px rgba(0,0,0,.05);position:relative;z-index:5;border-bottom:1px solid var(--bd)}
-.brand{font-family:"DM Mono",monospace;font-size:13px;font-weight:800;color:var(--or);letter-spacing:.5px;display:inline-flex;align-items:center;padding:7px 13px;border:2px solid var(--or);border-radius:9px;background:var(--wh)}
+.brand{display:inline-flex;align-items:center}
+.brand svg{height:22px;width:auto;display:block}
 .bdg{padding:4px 13px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.2px}
 .bdg-or{background:var(--or-soft);color:var(--or);border:1px solid var(--or-soft-bd)}
 .sw{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--ink2);background:var(--bg);border:1px solid var(--bd);padding:5px 12px 5px 9px;border-radius:20px}
@@ -50,11 +51,15 @@ body{font-family:"Manrope",Arial,sans-serif;background:var(--bg);color:var(--dk)
 .uperr{color:var(--rd);font-size:12px;background:#fdf0f0;border:1px solid #fbb;border-radius:8px;padding:10px 14px;max-width:720px;text-align:center;display:none}
 .unote{font-size:11px;color:#bbb;text-align:center;max-width:520px;line-height:1.8}
 #dashboard{display:none;flex-direction:column;align-items:stretch}
-.sidebar{background:var(--wh);border-bottom:1.5px solid var(--bd);width:100%;flex:0 0 auto;overflow-x:auto;overflow-y:visible;padding:0 20px;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;box-shadow:var(--shadow-sm)}
+.sidebar{background:var(--dk);border-bottom:none;width:100%;flex:0 0 auto;overflow-x:auto;overflow-y:visible;padding:0 20px;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;box-shadow:var(--shadow-sm)}
 .maincol{flex:1;min-width:0;width:100%}
 #dashboard.collapsed .sidebar{display:none}
 .tab{display:flex;align-items:center;width:auto;text-align:left;padding:13px 14px;font-size:12.5px;font-weight:600;cursor:pointer;border:none;background:none;border-bottom:3px solid transparent;color:#999;white-space:nowrap;font-family:inherit;transition:color .12s,border-color .12s}
 .tab.active{color:var(--or);border-bottom-color:var(--or);font-weight:700}
+.sidebar .tab{color:#aaa}
+.sidebar .tab.active{color:var(--or)}
+.sidebar .tab:hover:not(.tu):not(.active){color:#fff}
+.sidebar .monthsel-wrap label{color:#8a8a8a}
 .tab.tg{color:var(--gr)}.tab.tg.active{color:var(--gr);border-bottom-color:var(--gr)}
 .tab.tb{color:var(--bl)}.tab.tb.active{color:var(--bl);border-bottom-color:var(--bl)}
 .tab.tu{background:var(--or);color:var(--dk);border-radius:20px;margin:8px 0 8px auto;padding:8px 16px;font-weight:700;border-bottom:none;text-align:center;box-shadow:0 2px 8px rgba(245,153,1,.22)}
@@ -175,7 +180,30 @@ details.rawtoggle summary{cursor:pointer;font-weight:600}
 <div class="hdr">
   <div style="display:flex;align-items:center;gap:12px">
     <button class="hdrbtn" id="sideToggle" onclick="toggleSidebar()" title="Menu">&#9776;</button>
-    <div class="brand">raamdecoratie.com</div>
+    <div class="brand"><svg viewBox="0 0 375.47 23.37" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="raamdecoratie.com">
+      <path fill="#3a3a3a" d="M31.26,22.8V.54h10.91c2.71,0,4.58.47,5.61,1.42,1.03.95,1.54,2.66,1.54,5.14,0,2.25-.26,3.79-.77,4.62-.51.83-1.56,1.4-3.15,1.71v.15c2.45.15,3.68,1.59,3.68,4.32v4.91h-4.2v-4.06c0-2.29-1.12-3.44-3.37-3.44h-6.05v7.5h-4.2ZM35.46,11.74h6.03c1.44,0,2.39-.26,2.86-.77.47-.52.71-1.55.71-3.11s-.2-2.61-.61-3.08c-.41-.46-1.29-.69-2.67-.69h-6.32v7.65Z"/>
+      <path fill="#3a3a3a" d="M66.99,18.53h-9.55l-1.38,4.27h-4.44L58.98.54h6.31l7.48,22.27h-4.36l-1.41-4.27ZM66.02,15.41l-3.83-11.6-3.76,11.6h7.59Z"/>
+      <path fill="#3a3a3a" d="M89.91,18.53h-9.55l-1.38,4.27h-4.44L81.9.54h6.31l7.48,22.27h-4.36l-1.41-4.27ZM88.94,15.41l-3.83-11.6-3.76,11.6h7.59Z"/>
+      <path fill="#3a3a3a" d="M124.24.54v22.27h-4.2v-12.14c0-.97.03-2.07.08-3.3l.08-1.66.08-1.65h-.13l-.5,1.55-.49,1.55c-.45,1.39-.81,2.42-1.05,3.08l-4.86,12.56h-3.83l-4.91-12.46c-.27-.69-.63-1.71-1.07-3.08l-.5-1.55-.5-1.53h-.13l.08,1.62.08,1.63c.06,1.26.1,2.34.1,3.25v12.14h-4.2V.54h6.84l3.96,10.31c.27.72.63,1.75,1.07,3.08l.49,1.55.5,1.53h.15l.47-1.53.49-1.53c.4-1.29.75-2.32,1.04-3.07l3.89-10.34h6.99Z"/>
+      <path fill="#3a3a3a" d="M374.79.54v22.27h-4.2v-12.14c0-.97.03-2.07.08-3.3l.08-1.66.08-1.65h-.13l-.5,1.55-.49,1.55c-.45,1.39-.81,2.42-1.05,3.08l-4.86,12.56h-3.83l-4.91-12.46c-.27-.69-.63-1.71-1.07-3.08l-.5-1.55-.5-1.53h-.13l.08,1.62.08,1.63c.06,1.26.1,2.34.1,3.25v12.14h-4.2V.54h6.84l3.96,10.31c.27.72.63,1.75,1.07,3.08l.49,1.55.5,1.53h.15l.47-1.53.49-1.53c.4-1.29.75-2.32,1.04-3.07l3.89-10.34h6.99Z"/>
+      <path fill="#f49819" d="M128.27,22.8V.54h10.88c3.09,0,5.26.68,6.49,2.04,1.24,1.36,1.86,3.74,1.86,7.15,0,5.56-.5,9.13-1.49,10.71-.99,1.58-3.24,2.37-6.73,2.37h-11.01ZM132.47,19.25h5.98c2.01,0,3.31-.47,3.9-1.39.59-.93.88-2.98.88-6.16s-.27-5.37-.79-6.26c-.53-.89-1.77-1.34-3.73-1.34h-6.24v15.16Z"/>
+      <path fill="#f49819" d="M154.9,4.09v5.74h10.38v3.12h-10.38v6.3h11.04v3.56h-15.24V.54h15.15v3.56h-10.95Z"/>
+      <path fill="#f4981d" d="M182.94,14.86h4.22v.77c0,3.1-.56,5.1-1.69,6.01-1.12.91-3.61,1.36-7.46,1.36-4.37,0-7.05-.72-8.06-2.15-1.01-1.44-1.51-5.27-1.51-11.52,0-3.68.68-6.09,2.04-7.25,1.36-1.16,4.21-1.74,8.55-1.74,3.16,0,5.26.48,6.32,1.43,1.06.95,1.59,2.84,1.59,5.67l.02.51h-4.22v-.57c0-1.46-.27-2.39-.82-2.8-.55-.41-1.79-.61-3.74-.61-2.61,0-4.17.32-4.69.96-.52.64-.79,2.55-.79,5.71,0,4.26.24,6.79.71,7.57.47.78,1.99,1.17,4.56,1.17,2.09,0,3.44-.22,4.06-.65.62-.43.93-1.39.93-2.87l-.03-1Z"/>
+      <path fill="#f49819" d="M199.91.34c4.02,0,6.61.67,7.77,2.01,1.16,1.34,1.74,4.35,1.74,9.01,0,5.1-.58,8.31-1.74,9.64-1.16,1.33-3.98,1.99-8.44,1.99-4.02,0-6.62-.66-7.8-1.97-1.18-1.31-1.77-4.2-1.77-8.65,0-5.31.58-8.64,1.74-10,1.16-1.36,3.99-2.04,8.51-2.04ZM199.59,3.96c-2.82,0-4.47.36-4.95,1.09-.48.73-.71,3.25-.71,7.57,0,3.2.28,5.12.84,5.78.56.65,2.2.98,4.92.98s4.17-.37,4.69-1.1c.52-.73.78-2.96.78-6.68s-.25-5.94-.74-6.62c-.49-.68-2.1-1.02-4.82-1.02Z"/>
+      <path fill="#3a3a3a" d="M319.1,14.86h4.22v.77c0,3.1-.56,5.1-1.69,6.01-1.12.91-3.61,1.36-7.46,1.36-4.37,0-7.05-.72-8.06-2.15-1.01-1.44-1.51-5.27-1.51-11.52,0-3.68.68-6.09,2.04-7.25,1.36-1.16,4.21-1.74,8.55-1.74,3.16,0,5.26.48,6.32,1.43,1.06.95,1.59,2.84,1.59,5.67l.02.51h-4.22v-.57c0-1.46-.27-2.39-.82-2.8-.55-.41-1.79-.61-3.74-.61-2.61,0-4.17.32-4.69.96-.52.64-.79,2.55-.79,5.71,0,4.26.24,6.79.71,7.57.47.78,1.99,1.17,4.56,1.17,2.09,0,3.44-.22,4.06-.65.62-.43.93-1.39.93-2.87l-.03-1Z"/>
+      <path fill="#3a3a3a" d="M336.07.34c4.02,0,6.61.67,7.77,2.01,1.16,1.34,1.74,4.35,1.74,9.01,0,5.1-.58,8.31-1.74,9.64-1.16,1.33-3.98,1.99-8.44,1.99-4.02,0-6.62-.66-7.8-1.97-1.18-1.31-1.77-4.2-1.77-8.65,0-5.31.58-8.64,1.74-10,1.16-1.36,3.99-2.04,8.51-2.04ZM335.75,3.96c-2.82,0-4.47.36-4.95,1.09-.48.73-.71,3.25-.71,7.57,0,3.2.28,5.12.84,5.78.56.65,2.2.98,4.92.98s4.17-.37,4.69-1.1c.52-.73.78-2.96.78-6.68s-.25-5.94-.74-6.62c-.49-.68-2.1-1.02-4.82-1.02Z"/>
+      <path fill="#f49819" d="M212.76,22.8V.54h10.91c2.71,0,4.58.47,5.61,1.42,1.03.95,1.54,2.66,1.54,5.14,0,2.25-.26,3.79-.77,4.62-.51.83-1.56,1.4-3.15,1.71v.15c2.45.15,3.68,1.59,3.68,4.32v4.91h-4.2v-4.06c0-2.29-1.12-3.44-3.37-3.44h-6.05v7.5h-4.2ZM216.96,11.74h6.03c1.44,0,2.39-.26,2.86-.77.47-.52.71-1.55.71-3.11s-.2-2.61-.61-3.08c-.41-.46-1.29-.69-2.67-.69h-6.32v7.65Z"/>
+      <path fill="#f49819" d="M248.49,18.53h-9.55l-1.38,4.27h-4.44l7.36-22.27h6.31l7.48,22.27h-4.36l-1.41-4.27ZM247.52,15.41l-3.83-11.6-3.76,11.6h7.59Z"/>
+      <path fill="#f49819" d="M263.4,4.32v18.48h-4.2V4.32h-6.39V.54h17.21v3.78h-6.62Z"/>
+      <path fill="#f49819" d="M276.99.54v22.27h-4.2V.54h4.2Z"/>
+      <path fill="#f49819" d="M285.05,4.09v5.74h10.38v3.12h-10.38v6.3h11.04v3.56h-15.24V.54h15.15v3.56h-10.95Z"/>
+      <path fill="#3a3a3a" d="M302.45,19.26v3.57h-3.41v-3.57h3.41Z"/>
+      <path fill="#3a3a3a" d="M20.57,2.5v18.34H2.23V2.5h18.34M22.54.53H.27v22.27h22.27V.53h0Z"/>
+      <path fill="#f49819" d="M19.35,11.68s0,0,0,0c0,0,0,0,0,0h0s-.01,0-.02,0h-.02c-1.79-.63-2.46-.4-2.71-1.33-.26-.93.59-1.1,1.66-2.39-1.9.29-2.35.81-3.07.13-.72-.68-.08-1.23.17-2.85-1.49,1.14-1.61,1.8-2.59,1.55-.99-.25-.73-1.03-1.37-2.55-.68,1.69-.43,2.32-1.42,2.56-.99.24-1.18-.55-2.55-1.56.31,1.78.86,2.21.13,2.88-.73.67-1.31.07-3.04-.16,1.22,1.4,1.92,1.51,1.65,2.43-.27.93-1.1.68-2.72,1.29,0,0,0,0,0,0,0,0,0,0,0,0h0s.01,0,.02,0h.02c1.79.63,2.46.4,2.71,1.33.26.93-.59,1.1-1.66,2.39,1.9-.29,2.35-.81,3.07-.13.72.68.08,1.23-.17,2.85,1.49-1.14,1.61-1.8,2.59-1.55.99.25.73,1.03,1.37,2.55.68-1.69.43-2.32,1.42-2.56.99-.24,1.18.55,2.55,1.56-.31-1.78-.86-2.21-.13-2.88.73-.67,1.31-.07,3.04.16-1.22-1.4-1.92-1.51-1.65-2.43.27-.93,1.1-.68,2.72-1.29Z"/>
+      <path fill="#f49819" d="M19.37,11.67s-.01,0-.02,0c0,0,.01,0,.02,0h0Z"/>
+      <path fill="#f49819" d="M18.3,7.95s0,0-.01.01c0,0,.01,0,.02,0h0Z"/>
+      <path fill="#f49819" d="M15.39,5.22s0,.01,0,.02c0,0,0,0,.01-.01h-.01Z"/>
+    </svg></div>
   </div>
   <div style="display:flex;gap:10px;align-items:center">
     <div class="sw"><div class="sd" id="sd"></div><span id="slbl">Geen data geladen</span><span class="lastupd" id="lastUpd"></span></div>
@@ -555,7 +583,7 @@ function renderDashboard(){
   document.getElementById('upload-screen').style.display='none';
   document.getElementById('dashboard').style.display='flex';
   document.getElementById('sd').classList.add('on');
-  document.getElementById('slbl').textContent=D.months.join(' + ')+' geladen';
+  document.getElementById('slbl').textContent=D.months.length+' maand'+(D.months.length===1?'':'en')+' geladen';
   var lu=document.getElementById('lastUpd');if(lu)lu.textContent=S.lastLoad?(' · bijgewerkt '+S.lastLoad.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})):'';
   var hp=document.getElementById('hdrP');hp.style.display='';hp.textContent=D.months[0]+' – '+D.months[D.months.length-1]+' '+CUR_YEAR;
   Object.values(S.charts).forEach(function(c){try{c.destroy();}catch(e){}});
