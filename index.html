@@ -245,6 +245,11 @@ details.rawtoggle summary{cursor:pointer;font-weight:600}
     <input type="password" id="fdKeyInput" class="minput" placeholder="Bearer-key voor freshdesk-meetbon-proxy">
     <div class="unote" style="text-align:left;margin:8px 0 14px;max-width:none">Wordt alleen lokaal in je browser bewaard (localStorage) &mdash; nooit in dit bestand opgeslagen of meegestuurd naar GitHub.</div>
     <button class="bgo" style="padding:9px 24px;font-size:12px" onclick="saveFdKey()">Opslaan</button>
+    <label class="mlbl" style="margin-top:20px">Teamlid uitnodigen</label>
+    <input type="email" id="inviteEmailInput" class="minput" placeholder="naam@raamdecoratie.com">
+    <div class="unote" style="text-align:left;margin:8px 0 14px;max-width:none">De genodigde krijgt een e-mail om zelf een wachtwoord in te stellen en heeft daarna toegang tot dit dashboard.</div>
+    <button class="bgo" style="padding:9px 24px;font-size:12px" id="inviteBtn" onclick="inviteTeammate()">Uitnodigen</button>
+    <div class="uperr" id="inviteMsg"></div>
   </div>
 </div>
 <div id="meetbonModal" class="modal-ov" style="display:none" onclick="if(event.target===this)closeMeetbon()">
@@ -2056,15 +2061,36 @@ function doLogin(){
   var email=document.getElementById('loginEmail').value.trim();
   var password=document.getElementById('loginPassword').value;
   var btn=document.getElementById('loginBtn'),err=document.getElementById('loginErr');
-  err.textContent='';btn.disabled=true;btn.textContent='Bezig…';
+  err.style.display='none';err.textContent='';btn.disabled=true;btn.textContent='Bezig…';
   sb.auth.signInWithPassword({email:email,password:password}).then(function(res){
     btn.disabled=false;btn.textContent='Inloggen →';
-    if(res.error){err.textContent=res.error.message==='Invalid login credentials'?'Onjuist e-mailadres of wachtwoord.':res.error.message;return;}
+    if(res.error){err.textContent=res.error.message==='Invalid login credentials'?'Onjuist e-mailadres of wachtwoord.':res.error.message;err.style.display='block';return;}
     showAppScreen();
-  }).catch(function(e){btn.disabled=false;btn.textContent='Inloggen →';err.textContent='Kon niet inloggen: '+e.message;});
+  }).catch(function(e){btn.disabled=false;btn.textContent='Inloggen →';err.textContent='Kon niet inloggen: '+e.message;err.style.display='block';});
 }
 function doLogout(){
   sb.auth.signOut().then(function(){location.reload();});
+}
+function inviteTeammate(){
+  var email=document.getElementById('inviteEmailInput').value.trim();
+  var btn=document.getElementById('inviteBtn'),msg=document.getElementById('inviteMsg');
+  msg.style.display='none';msg.textContent='';msg.style.color='';msg.style.background='';msg.style.borderColor='';
+  if(!email){msg.textContent='Vul een e-mailadres in.';msg.style.display='block';return;}
+  btn.disabled=true;btn.textContent='Bezig…';
+  sb.auth.getSession().then(function(res){
+    var token=res.data&&res.data.session&&res.data.session.access_token;
+    if(!token){btn.disabled=false;btn.textContent='Uitnodigen';msg.textContent='Je sessie is verlopen, log opnieuw in.';msg.style.display='block';return;}
+    return fetch('/api/invite',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({email:email})})
+      .then(function(r){return r.json().then(function(data){return {ok:r.ok,data:data};});})
+      .then(function(res2){
+        btn.disabled=false;btn.textContent='Uitnodigen';
+        msg.style.display='block';
+        if(!res2.ok){msg.textContent=res2.data.error||'Uitnodigen mislukt.';return;}
+        msg.style.color='var(--good)';msg.style.background='#f0fbf0';msg.style.borderColor='#bde8bd';
+        msg.textContent='Uitnodiging verstuurd naar '+email+'.';
+        document.getElementById('inviteEmailInput').value='';
+      });
+  }).catch(function(e){btn.disabled=false;btn.textContent='Uitnodigen';msg.textContent='Kon niet uitnodigen: '+e.message;msg.style.display='block';});
 }
 sb.auth.getSession().then(function(res){
   if(res.data&&res.data.session)showAppScreen();
