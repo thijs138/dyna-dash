@@ -1992,6 +1992,7 @@ function runBulkFetchQueue(todo){
         .then(function(parsed){
           enrichProvinceFromMeetbonSilent(ticketId,parsed.adres);
           cacheMeetbonSilent(ticketId,parsed);
+          scheduleProvinceRebuild();
           return true; // definitief klaar
         })
         .catch(function(err){
@@ -2043,6 +2044,17 @@ function scheduleCacheSave(){
     _cacheSaveTimer=null;
     if(_cachePendingSave){_cachePendingSave=false;saveMeetbonCacheLS();}
   },2000);
+}
+// Bij een grote periode (bv. "Dit jaar") kan een bulk-run duizenden tickets bevatten en
+// dus minutenlang duren — zonder dit zou Provincie/Adv. per regio pas na de HELE run iets
+// nieuws tonen. Daarom elke 5s (gedebounced) alvast herbouwen met wat er tot dan toe is.
+var _provinceRebuildTimer=null;
+function scheduleProvinceRebuild(){
+  if(_provinceRebuildTimer)return;
+  _provinceRebuildTimer=setTimeout(function(){
+    _provinceRebuildTimer=null;
+    if(_provinceDirty)flushProvinceRebuild();
+  },5000);
 }
 function flushCacheSave(){
   if(_cacheSaveTimer){clearTimeout(_cacheSaveTimer);_cacheSaveTimer=null;}
