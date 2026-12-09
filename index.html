@@ -190,6 +190,15 @@ details.rawtoggle summary{cursor:pointer;font-weight:600}
     <input type="password" id="loginPassword" placeholder="Wachtwoord" autocomplete="current-password" required style="padding:10px 12px;border:1.5px solid var(--bd);border-radius:8px;font-family:inherit;font-size:13px">
     <button type="submit" class="bgo" id="loginBtn">Inloggen &#8594;</button>
     <div class="uperr" id="loginErr"></div>
+    <button type="button" class="mb" style="align-self:center" onclick="requestPasswordReset()">Wachtwoord vergeten?</button>
+  </form>
+</div>
+<div id="reset-screen" style="display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:70vh;padding:24px">
+  <div class="uh2">&#128274; Nieuw wachtwoord instellen</div>
+  <form id="resetForm" style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px" onsubmit="event.preventDefault();doPasswordUpdate();">
+    <input type="password" id="resetPassword" placeholder="Nieuw wachtwoord (min. 6 tekens)" autocomplete="new-password" required minlength="6" style="padding:10px 12px;border:1.5px solid var(--bd);border-radius:8px;font-family:inherit;font-size:13px">
+    <button type="submit" class="bgo" id="resetBtn">Wachtwoord opslaan</button>
+    <div class="uperr" id="resetErr"></div>
   </form>
 </div>
 <div id="upload-screen" style="display:none">
@@ -2041,21 +2050,54 @@ window.addEventListener('pagehide',function(){flushCacheSave();});
 var SUPABASE_URL='https://qpvbkmehpyoqqfqpgxws.supabase.co';
 var SUPABASE_PUBLISHABLE_KEY='sb_publishable_ihSYPBQKmiUPWJ63NcS3UA_xGJvX-wv';
 var sb=supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+var _authHashType=(function(){var m=/[#&]type=([a-z]+)/.exec(window.location.hash||'');return m?m[1]:null;})();
 var _appBooted=false;
 function showLoginScreen(){
   document.getElementById('login-screen').style.display='flex';
+  document.getElementById('reset-screen').style.display='none';
+  document.getElementById('upload-screen').style.display='none';
+  document.getElementById('dashboard').style.display='none';
+  document.getElementById('logoutBtn').style.display='none';
+}
+function showResetScreen(){
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('reset-screen').style.display='flex';
   document.getElementById('upload-screen').style.display='none';
   document.getElementById('dashboard').style.display='none';
   document.getElementById('logoutBtn').style.display='none';
 }
 function showAppScreen(){
   document.getElementById('login-screen').style.display='none';
+  document.getElementById('reset-screen').style.display='none';
   document.getElementById('logoutBtn').style.display='';
   if(!_appBooted){
     _appBooted=true;
     document.getElementById('upload-screen').style.display='flex';
     autoLoadSheet();
   }
+}
+function requestPasswordReset(){
+  var email=(document.getElementById('loginEmail').value||'').trim();
+  if(!email)email=(window.prompt('Vul je e-mailadres in:')||'').trim();
+  if(!email)return;
+  var err=document.getElementById('loginErr');
+  err.style.color='';err.style.background='';err.style.borderColor='';err.style.display='none';err.textContent='';
+  sb.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin}).then(function(res){
+    err.style.display='block';
+    if(res.error){err.textContent=res.error.message;return;}
+    err.style.color='var(--good)';err.style.background='#f0fbf0';err.style.borderColor='#bde8bd';
+    err.textContent='Als dit e-mailadres bekend is, is er een reset-link naar '+email+' gestuurd.';
+  });
+}
+function doPasswordUpdate(){
+  var pw=document.getElementById('resetPassword').value;
+  var btn=document.getElementById('resetBtn'),err=document.getElementById('resetErr');
+  err.style.display='none';err.textContent='';btn.disabled=true;btn.textContent='Bezig…';
+  sb.auth.updateUser({password:pw}).then(function(res){
+    btn.disabled=false;btn.textContent='Wachtwoord opslaan';
+    if(res.error){err.textContent=res.error.message;err.style.display='block';return;}
+    showAppScreen();
+  }).catch(function(e){btn.disabled=false;btn.textContent='Wachtwoord opslaan';err.textContent='Kon niet opslaan: '+e.message;err.style.display='block';});
 }
 function doLogin(){
   var email=document.getElementById('loginEmail').value.trim();
@@ -2092,12 +2134,18 @@ function inviteTeammate(){
       });
   }).catch(function(e){btn.disabled=false;btn.textContent='Uitnodigen';msg.textContent='Kon niet uitnodigen: '+e.message;msg.style.display='block';});
 }
+var _isInviteOrRecovery=_authHashType==='invite'||_authHashType==='recovery';
 sb.auth.getSession().then(function(res){
-  if(res.data&&res.data.session)showAppScreen();
+  if(res.data&&res.data.session){
+    if(_isInviteOrRecovery)showResetScreen();
+    else showAppScreen();
+  }
   else showLoginScreen();
 });
 sb.auth.onAuthStateChange(function(event){
   if(event==='SIGNED_OUT')showLoginScreen();
+  else if(event==='PASSWORD_RECOVERY')showResetScreen();
+  else if(event==='SIGNED_IN'&&_isInviteOrRecovery)showResetScreen();
 });
 </script>
 </body>
