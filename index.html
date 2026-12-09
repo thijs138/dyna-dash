@@ -8,6 +8,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--or:#F59901;--dk:#2D2D2D;--lt:#F9CD92;--pu:#9c27b0;--bl:#1565c0;--gr:#27ae60;--rd:#e74c3c;--bg:#F9F7F4;--wh:#fff;--bd:#eee;
 --ink2:#52514e;--ink3:#898781;--grid:#e1e0d9;
@@ -179,9 +180,19 @@ details.rawtoggle summary{cursor:pointer;font-weight:600}
     <span class="bdg bdg-or" id="hdrP" style="display:none"></span>
     <button class="hdrbtn" id="refreshBtn" onclick="autoLoadSheet()" title="Vernieuw vanuit Google Sheet">&#8635;</button>
     <button class="hdrbtn" onclick="openSettings()" title="Instellingen">&#9881;</button>
+    <button class="hdrbtn" id="logoutBtn" onclick="doLogout()" title="Uitloggen" style="display:none">&#9211;</button>
   </div>
 </div>
-<div id="upload-screen">
+<div id="login-screen" style="display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:70vh;padding:24px">
+  <div class="uh2">&#128274; Inloggen</div>
+  <form id="loginForm" style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px" onsubmit="event.preventDefault();doLogin();">
+    <input type="email" id="loginEmail" placeholder="E-mailadres" autocomplete="username" required style="padding:10px 12px;border:1.5px solid var(--bd);border-radius:8px;font-family:inherit;font-size:13px">
+    <input type="password" id="loginPassword" placeholder="Wachtwoord" autocomplete="current-password" required style="padding:10px 12px;border:1.5px solid var(--bd);border-radius:8px;font-family:inherit;font-size:13px">
+    <button type="submit" class="bgo" id="loginBtn">Inloggen &#8594;</button>
+    <div class="uperr" id="loginErr"></div>
+  </form>
+</div>
+<div id="upload-screen" style="display:none">
   <div class="uh2">&#128202; Sales Dashboard</div>
   <div class="up" id="autoLoadMsg">Bellijst wordt automatisch opgehaald uit Google Sheets&#8230;</div>
   <div class="autoload" id="autoLoadBox"><div class="spinner"></div></div>
@@ -2021,9 +2032,47 @@ function parseMeetbon(buf){
 // niet verloren gaan en opnieuw opgehaald moeten worden.
 window.addEventListener('beforeunload',function(){flushCacheSave();});
 window.addEventListener('pagehide',function(){flushCacheSave();});
-// ── start: haal automatisch op bij openen ────────────────────────────────
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){autoLoadSheet();});
-else autoLoadSheet();
+// ── login (Supabase Auth) ───────────────────────────────────────────────
+var SUPABASE_URL='https://qpvbkmehpyoqqfqpgxws.supabase.co';
+var SUPABASE_PUBLISHABLE_KEY='sb_publishable_ihSYPBQKmiUPWJ63NcS3UA_xGJvX-wv';
+var sb=supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+var _appBooted=false;
+function showLoginScreen(){
+  document.getElementById('login-screen').style.display='flex';
+  document.getElementById('upload-screen').style.display='none';
+  document.getElementById('dashboard').style.display='none';
+  document.getElementById('logoutBtn').style.display='none';
+}
+function showAppScreen(){
+  document.getElementById('login-screen').style.display='none';
+  document.getElementById('logoutBtn').style.display='';
+  if(!_appBooted){
+    _appBooted=true;
+    document.getElementById('upload-screen').style.display='flex';
+    autoLoadSheet();
+  }
+}
+function doLogin(){
+  var email=document.getElementById('loginEmail').value.trim();
+  var password=document.getElementById('loginPassword').value;
+  var btn=document.getElementById('loginBtn'),err=document.getElementById('loginErr');
+  err.textContent='';btn.disabled=true;btn.textContent='Bezig…';
+  sb.auth.signInWithPassword({email:email,password:password}).then(function(res){
+    btn.disabled=false;btn.textContent='Inloggen →';
+    if(res.error){err.textContent=res.error.message==='Invalid login credentials'?'Onjuist e-mailadres of wachtwoord.':res.error.message;return;}
+    showAppScreen();
+  }).catch(function(e){btn.disabled=false;btn.textContent='Inloggen →';err.textContent='Kon niet inloggen: '+e.message;});
+}
+function doLogout(){
+  sb.auth.signOut().then(function(){location.reload();});
+}
+sb.auth.getSession().then(function(res){
+  if(res.data&&res.data.session)showAppScreen();
+  else showLoginScreen();
+});
+sb.auth.onAuthStateChange(function(event){
+  if(event==='SIGNED_OUT')showLoginScreen();
+});
 </script>
 </body>
 </html>
