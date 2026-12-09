@@ -508,6 +508,31 @@ function attachProv(rows,wb){
   rows.forEach(function(r){if(r.ordr&&pm[r.ordr])r.prov=pm[r.ordr];});
 }
 // ── dataset ──────────────────────────────────────────────────────────────
+// dag-maand-jaar-datums (bv. "9-1-2026 13:46") robuust parsen: new Date(string) interpreteert
+// zulke ambigue strings als maand-dag-jaar (VS-notatie), waardoor "9-1-2026" per ongeluk
+// 9 september i.p.v. 9 januari wordt.
+function parseNLDate(s){
+  if(!s)return null;
+  var m=/^(\d{1,2})-(\d{1,2})-(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/.exec(String(s).trim());
+  if(!m)return null;
+  var d=new Date(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0));
+  return isNaN(d.getTime())?null:d;
+}
+// aantal dagen tussen meetdatum (dtM) en bel-/mail-contact (dtB). dtB bevat soms alleen
+// "DD-MM" (zonder jaar, jaar volgt uit dtM) en soms vrije tekst (bv. "Mailen") i.p.v. een datum.
+function daysToContact(dtMStr,dtBStr){
+  var dm=parseNLDate(dtMStr);
+  if(!dm)return null;
+  var dmOnly=new Date(dm.getFullYear(),dm.getMonth(),dm.getDate());
+  var s=String(dtBStr||'').trim();
+  var full=/^(\d{1,2})-(\d{1,2})-(\d{4})/.exec(s);
+  var kort=!full&&/^(\d{1,2})-(\d{1,2})$/.exec(s);
+  var db=null;
+  if(full){db=new Date(+full[3],+full[2]-1,+full[1]);}
+  else if(kort){db=new Date(dmOnly.getFullYear(),+kort[2]-1,+kort[1]);if(db<dmOnly)db.setFullYear(db.getFullYear()+1);}
+  if(!db||isNaN(db.getTime()))return null;
+  return Math.round((db-dmOnly)/86400000);
+}
 function calcStats(sub){
   var n=sub.length,b=sub.filter(function(r){return r.isB;}).length;
   var wi=sub.reduce(function(s,r){return s+r.waarde;},0);
@@ -518,11 +543,14 @@ function calcStats(sub){
   sub.filter(function(r){return !r.isB&&r.reden;}).forEach(function(r){red[r.reden]=(red[r.reden]||0)+1;});
   sub.filter(function(r){return r.bom;}).forEach(function(r){bom[r.bom]=(bom[r.bom]||0)+1;});
   var openK=sub.filter(function(r){return !r.hasC&&!r.isB;});
-  var days=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB;}).map(function(r){var d=Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000);return d>=0&&d<365?d:null;}).filter(function(d){return d!==null;});
+  var cDays=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB;}).map(function(r){return daysToContact(r.dtM,r.dtB);}).filter(function(d){return d!==null;});
+  var days=cDays.filter(function(d){return d>=0&&d<365;});
   var gemD=days.length?Math.round(days.reduce(function(a,b){return a+b;},0)/days.length*10)/10:0;
-  var snel=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB&&Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000)<=14;});
-  var laat=sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB&&Math.round((new Date(r.dtB)-new Date(r.dtM))/86400000)>14;});
-  return{n:n,b:b,niet:n-b,conv:n>0?r1(b/n*100):0,wi:Math.round(wi),wb:Math.round(wb2),cwi:wi>0?r1(wb2/wi*100):0,nr:nr,nb:nb,nc:nr>0?r1(nb/nr*100):0,red:red,bom:bom,gemD:gemD,snelConv:snel.length?r1(snel.filter(function(r){return r.isB;}).length/snel.length*100):0,laatConv:laat.length?r1(laat.filter(function(r){return r.isB;}).length/laat.length*100):0,openK:openK.length,openW:Math.round(openK.reduce(function(s,r){return s+r.waarde;},0))};
+  var snel=cDays.filter(function(d){return d>=0&&d<=14;});
+  var laat=cDays.filter(function(d){return d>14&&d<365;});
+  var snelB=0,laatB=0;
+  sub.filter(function(r){return r.hasC&&r.dtM&&r.dtB;}).forEach(function(r){var d=daysToContact(r.dtM,r.dtB);if(d===null)return;if(d>=0&&d<=14){if(r.isB)snelB++;}else if(d>14&&d<365){if(r.isB)laatB++;}});
+  return{n:n,b:b,niet:n-b,conv:n>0?r1(b/n*100):0,wi:Math.round(wi),wb:Math.round(wb2),cwi:wi>0?r1(wb2/wi*100):0,nr:nr,nb:nb,nc:nr>0?r1(nb/nr*100):0,red:red,bom:bom,gemD:gemD,snelConv:snel.length?r1(snelB/snel.length*100):0,laatConv:laat.length?r1(laatB/laat.length*100):0,openK:openK.length,openW:Math.round(openK.reduce(function(s,r){return s+r.waarde;},0))};
 }
 function buildDataset(rows,prevRows){
   var months=[...new Set(rows.map(function(r){return r.maand;}))].sort(function(a,b){return MORD.indexOf(a)-MORD.indexOf(b);});
@@ -586,9 +614,8 @@ var WD_LBL=['Maandag','Dinsdag','Woensdag','Donderdag','Vrijdag','Zaterdag','Zon
 function wdStats(rows){
   var acc=WD_LBL.map(function(){return{n:0,b:0};});
   rows.forEach(function(r){
-    if(!r.dtM)return;
-    var d=new Date(r.dtM);
-    if(isNaN(d))return;
+    var d=parseNLDate(r.dtM);
+    if(!d)return;
     var wd=(d.getDay()+6)%7;
     acc[wd].n++;
     if(r.isB)acc[wd].b++;
