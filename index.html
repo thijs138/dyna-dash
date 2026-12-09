@@ -400,7 +400,7 @@ function setAutoStatus(state,msg){
     err.textContent=msg;err.style.display='block';manual.style.display='flex';
   }
 }
-function autoLoadSheet(){
+function autoLoadSheet(_retry){
   var btn=document.getElementById('refreshBtn');if(btn)btn.classList.add('spin');
   setAutoStatus('loading','Bellijst wordt opgehaald uit Google Sheets…');
   var prevRows=S.data?S.data.rows.slice():loadPrevRowsLS();
@@ -420,6 +420,12 @@ function autoLoadSheet(){
       renderDashboard();
     })
     .catch(function(err){
+      // Google's export-endpoint geeft af en toe een eenmalige, voorbijgaande fout
+      // (bv. status 400 of "Failed to fetch") die op de eerstvolgende poging meestal
+      // al weer weg is — daarom eerst zelf een paar keer stil opnieuw proberen voordat
+      // de gebruiker met een foutmelding + handmatige upload wordt geconfronteerd.
+      var n=(_retry||0)+1;
+      if(n<=2){setTimeout(function(){autoLoadSheet(n);},2000);return;}
       if(btn)btn.classList.remove('spin');
       setAutoStatus('error','Kon de Google Sheet niet automatisch ophalen ('+err.message+'). Controleer of de sheet gedeeld staat als “Iedereen met de link kan bekijken”, of upload de bellijst hieronder handmatig.');
     });
