@@ -293,18 +293,24 @@ function kpiIcon(lbl){
   return'&#128202;';
 }
 var MORD=['Januari','Februari','Maart','April','Mei','Juni','Juli','Augustus','September','Oktober','November','December'];
+// Het dashboard werkt vooralsnog met één "lopend" jaar tegelijk. In plaats van dat
+// jaartal hard te coderen (wat het dashboard stil laat breken zodra het jaar omslaat),
+// wordt het dynamisch bepaald als "het huidige kalenderjaar", met het voorgaande jaar
+// nog als geldig meegeteld (zodat laat-in-januari-toegevoegde tabbladen van december
+// van het vorige jaar niet per ongeluk worden genegeerd).
+var CUR_YEAR=new Date().getFullYear();
 // Maand-detectie: herkent de Nederlandse maandnaam (voluit of afgekort, bv. "Aug 2026")
-// aan het begin van de tabbladnaam, EN telt een tabblad alleen mee als "2026" er ook
-// in de naam staat. Zo worden alle 2026-maand-tabbladen automatisch meegenomen —
-// inclusief nieuwe maanden die later worden toegevoegd — maar tabbladen van andere
-// jaren (zoals "Juli 2025") of overzicht-tabbladen (zoals "Belplan", "Redenen",
-// "Alle maanden 2026") worden genegeerd.
+// aan het begin van de tabbladnaam, EN telt een tabblad alleen mee als het jaartal
+// CUR_YEAR of CUR_YEAR-1 erin voorkomt. Zo worden alle maand-tabbladen van het lopende
+// (of net afgelopen) jaar automatisch meegenomen — inclusief nieuwe maanden die later
+// worden toegevoegd — maar tabbladen van oudere jaren of overzicht-tabbladen (zoals
+// "Belplan", "Redenen", "Alle maanden 2026") worden genegeerd.
 var MCAP={'januari':'Januari','februari':'Februari','maart':'Maart','april':'April','mei':'Mei','juni':'Juni','juli':'Juli','augustus':'Augustus','september':'September','oktober':'Oktober','november':'November','december':'December'};
 var MABBR={'jan':'Januari','feb':'Februari','mrt':'Maart','apr':'April','mei':'Mei','jun':'Juni','jul':'Juli','aug':'Augustus','sep':'September','okt':'Oktober','nov':'November','dec':'December'};
 function detectMonth(sheetName){
   if(!sheetName)return null;
   var s=String(sheetName).toLowerCase().trim().replace(/\s+/g,' ');
-  if(s.indexOf('2026')===-1)return null; // alleen tabbladen van 2026
+  if(s.indexOf(String(CUR_YEAR))===-1&&s.indexOf(String(CUR_YEAR-1))===-1)return null;
   var m=s.match(/^(januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december)\b/);
   if(m)return MCAP[m[1]];
   var m2=s.match(/^(jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec)\b/);
@@ -549,7 +555,7 @@ function renderDashboard(){
   document.getElementById('sd').classList.add('on');
   document.getElementById('slbl').textContent=D.months.join(' + ')+' geladen';
   var lu=document.getElementById('lastUpd');if(lu)lu.textContent=S.lastLoad?(' · bijgewerkt '+S.lastLoad.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})):'';
-  var hp=document.getElementById('hdrP');hp.style.display='';hp.textContent=D.months[0]+' – '+D.months[D.months.length-1]+' 2026';
+  var hp=document.getElementById('hdrP');hp.style.display='';hp.textContent=D.months[0]+' – '+D.months[D.months.length-1]+' '+CUR_YEAR;
   Object.values(S.charts).forEach(function(c){try{c.destroy();}catch(e){}});
   S.charts={};
   buildTabs(D);
@@ -1444,7 +1450,7 @@ function fdDateVal(r){
   if(m2){
     var mi=MONTH_NL_IDX[m2[2].toLowerCase()];
     if(mi!==undefined){
-      var yr=m2[3]?+m2[3]:2026; // sheet-tabbladen zijn vooralsnog altijd van 2026
+      var yr=m2[3]?+m2[3]:CUR_YEAR; // sheet-tabbladen zonder expliciet jaartal zijn van het lopende jaar
       return new Date(yr,mi,+m2[1],+(m2[4]||0),+(m2[5]||0)).getTime();
     }
   }
