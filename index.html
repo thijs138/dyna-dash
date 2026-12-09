@@ -64,7 +64,7 @@ body{font-family:"Manrope",Arial,sans-serif;background:var(--bg);color:var(--dk)
 .tab.tb{color:var(--bl)}.tab.tb.active{color:var(--bl);border-bottom-color:var(--bl)}
 .tab.tu{background:var(--or);color:var(--dk);border-radius:20px;margin:8px 0;padding:8px 16px;font-weight:700;border-bottom:none;text-align:center;box-shadow:0 2px 8px rgba(245,153,1,.22)}
 .tab.tu:hover{background:#e08800}
-.customp-wrap{position:relative;margin:8px 8px 8px auto}
+.customp-wrap{position:relative;margin:0 0 0 auto}
 .customp-btn{padding:8px 14px;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;font-family:inherit;font-size:12.5px;font-weight:600;color:#ccc;background:transparent;cursor:pointer;white-space:nowrap}
 .customp-btn:hover,.customp-btn.active{border-color:var(--or);color:#fff}
 .customp-pop{display:none;position:absolute;top:calc(100% + 6px);right:0;background:var(--wh);border-radius:10px;box-shadow:var(--shadow-lg);padding:14px;z-index:50;min-width:220px;flex-direction:column;gap:8px}
@@ -683,7 +683,16 @@ function buildTabs(D){
     bar.appendChild(btn);
   }
   defsBefore.forEach(renderBtn);
-  // eigen periode: los van/tot-datumbereik, als klein popover-knopje naast 'Nieuw bestand'
+  defsAfter.forEach(renderBtn);
+  // tweede rij: snelle periode-filters (dag/week/maand/kwartaal/jaar)
+  var qwrap=document.createElement('div');
+  qwrap.className='quickf-wrap';
+  qwrap.innerHTML=QUICK_RANGES.map(function(q){return '<button type="button" class="qf" data-k="'+q.key+'">'+q.lbl+'</button>';}).join('');
+  bar.appendChild(qwrap);
+  qwrap.querySelectorAll('.qf').forEach(function(btn){
+    btn.onclick=function(){applyQuickRange(btn.getAttribute('data-k'),btn);};
+  });
+  // eigen periode: los van/tot-datumbereik, als klein popover-knopje rechts in dezelfde rij
   var cwrap=document.createElement('div');
   cwrap.className='customp-wrap';
   cwrap.innerHTML='<button type="button" class="customp-btn" id="customPeriodBtn">&#128197; Eigen periode</button>'+
@@ -692,7 +701,7 @@ function buildTabs(D){
     '<label>Tot</label><input type="date" id="dateTo">'+
     '<button type="button" id="dateRangeBtn">Toon periode</button>'+
     '</div>';
-  bar.appendChild(cwrap);
+  qwrap.appendChild(cwrap);
   var cBtn=cwrap.querySelector('#customPeriodBtn');
   var cPop=cwrap.querySelector('#customPeriodPop');
   cBtn.onclick=function(e){
@@ -711,15 +720,6 @@ function buildTabs(D){
     applyPeriod(f,t);
     cPop.classList.remove('open');
     cBtn.classList.remove('active');
-  });
-  defsAfter.forEach(renderBtn);
-  // tweede rij: snelle periode-filters (dag/week/maand/kwartaal/jaar)
-  var qwrap=document.createElement('div');
-  qwrap.className='quickf-wrap';
-  qwrap.innerHTML=QUICK_RANGES.map(function(q){return '<button type="button" class="qf" data-k="'+q.key+'">'+q.lbl+'</button>';}).join('');
-  bar.appendChild(qwrap);
-  qwrap.querySelectorAll('.qf').forEach(function(btn){
-    btn.onclick=function(){applyQuickRange(btn.getAttribute('data-k'),btn);};
   });
 }
 function toggleSidebar(){
