@@ -755,7 +755,18 @@ function switchPage(id,el){
     if(!S.data)return;
     if(id==='nab2'){renderNabActie();return;}
     if(id==='pi'){renderProductInsights();startBulkMeetbonFetch();return;}
-    if(id==='prov'){selProv('Totaal',document.querySelector('.mb'));return;}
+    if(id==='prov'){
+      var provPg=document.getElementById('pg_prov');
+      selProv('Totaal',provPg?provPg.querySelector('.mb.active')||provPg.querySelector('.mb'):null);
+      // canvas was net zichtbaar geworden; de layout kan nog niet helemaal gezet zijn op
+      // het moment dat de chart werd aangemaakt, waardoor hij leeg blijft — forceer een
+      // resize zodra de volgende animatieframe bevestigt dat de afmetingen kloppen.
+      requestAnimationFrame(function(){requestAnimationFrame(function(){
+        if(_cP)_cP.resize();
+        if(_cPV)_cPV.resize();
+      });});
+      return;
+    }
   },80);
 }
 // ── page builder ──────────────────────────────────────────────────────────
@@ -1007,7 +1018,8 @@ var _cP=null,_cPV=null;
 function selProv(m,el){
   if(!S.data)return;
   var PV=(S.view||S.data).PV;
-  document.querySelectorAll('.mb').forEach(function(b){b.classList.remove('active');});
+  var provPg=document.getElementById('pg_prov');
+  if(provPg)provPg.querySelectorAll('.mb').forEach(function(b){b.classList.remove('active');});
   if(el)el.classList.add('active');
   var d=PV[m]||{};
   var pt=document.getElementById('ptitle');if(pt)pt.textContent='Conversie % — '+m;
