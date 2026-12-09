@@ -1090,8 +1090,8 @@ function renderOrdersPage(){
   var j=computeOrderJoin(st);
   var days=j.matched.map(function(m){return m.days;}).filter(function(d){return d>=0&&d<365;});
   var gem=days.length?r1(days.reduce(function(a,b){return a+b;},0)/days.length):0;
-  var buckets=[[0,7],[8,14],[15,21],[22,28],[29,60],[61,99999]];
-  var bLbl=['0-7 dgn','8-14 dgn','15-21 dgn','22-28 dgn','29-60 dgn','60+ dgn'];
+  var buckets=[[0,2],[3,5],[6,7],[8,14],[15,21],[22,28],[29,60],[61,99999]];
+  var bLbl=['0-2 dgn','3-5 dgn','6-7 dgn','8-14 dgn','15-21 dgn','22-28 dgn','29-60 dgn','60+ dgn'];
   var bCount=buckets.map(function(b){return days.filter(function(d){return d>=b[0]&&d<=b[1];}).length;});
   var advDays={};
   j.matched.forEach(function(m){if(!m.adv||m.days<0||m.days>=365)return;if(!advDays[m.adv])advDays[m.adv]=[];advDays[m.adv].push(m.days);});
