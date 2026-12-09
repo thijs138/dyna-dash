@@ -67,7 +67,7 @@ body{font-family:"Manrope",Arial,sans-serif;background:var(--bg);color:var(--dk)
 .customp-wrap{position:relative;margin:0 0 0 auto}
 .customp-btn{padding:8px 14px;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;font-family:inherit;font-size:12.5px;font-weight:600;color:#ccc;background:transparent;cursor:pointer;white-space:nowrap}
 .customp-btn:hover,.customp-btn.active{border-color:var(--or);color:#fff}
-.customp-pop{display:none;position:absolute;top:calc(100% + 6px);right:0;background:var(--wh);border-radius:10px;box-shadow:var(--shadow-lg);padding:14px;z-index:50;min-width:220px;flex-direction:column;gap:8px}
+.customp-pop{display:none;position:fixed;background:var(--wh);border-radius:10px;box-shadow:var(--shadow-lg);padding:14px;z-index:9999;min-width:220px;flex-direction:column;gap:8px}
 .customp-pop.open{display:flex}
 .customp-pop label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#999}
 .customp-pop input[type=date]{padding:7px 9px;border:1.5px solid var(--bd);border-radius:8px;font-family:inherit;font-size:12.5px;color:var(--dk);background:var(--wh)}
@@ -601,27 +601,25 @@ function renderDashboard(){
 }
 // ── tabs ──────────────────────────────────────────────────────────────────
 var QUICK_RANGES=[
-  {key:'today',lbl:'Vandaag'},
-  {key:'yesterday',lbl:'Gisteren'},
-  {key:'week',lbl:'Deze week'},
-  {key:'month',lbl:'Deze maand'},
-  {key:'lastmonth',lbl:'Vorige maand'},
-  {key:'quarter',lbl:'Dit kwartaal'},
   {key:'year',lbl:'Dit jaar'},
-  {key:'lastyear',lbl:'Vorig jaar'}
+  {key:'quarter',lbl:'Dit kwartaal'},
+  {key:'lastquarter',lbl:'Vorig kwartaal'},
+  {key:'lastmonth',lbl:'Vorige maand'},
+  {key:'month',lbl:'Deze maand'},
+  {key:'week',lbl:'Deze week'},
+  {key:'today',lbl:'Vandaag'}
 ];
 function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function quickRangeDates(key){
   var now=new Date();
   var today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   if(key==='today')return{from:ymd(today),to:ymd(today)};
-  if(key==='yesterday'){var y=new Date(today);y.setDate(y.getDate()-1);return{from:ymd(y),to:ymd(y)};}
   if(key==='week'){var dow=(today.getDay()+6)%7;var mon=new Date(today);mon.setDate(mon.getDate()-dow);return{from:ymd(mon),to:ymd(today)};}
   if(key==='month'){var first=new Date(today.getFullYear(),today.getMonth(),1);return{from:ymd(first),to:ymd(today)};}
   if(key==='lastmonth'){var lf=new Date(today.getFullYear(),today.getMonth()-1,1);var lt=new Date(today.getFullYear(),today.getMonth(),0);return{from:ymd(lf),to:ymd(lt)};}
   if(key==='quarter'){var q=Math.floor(today.getMonth()/3);var qf=new Date(today.getFullYear(),q*3,1);return{from:ymd(qf),to:ymd(today)};}
-  if(key==='year'){var yf=new Date(today.getFullYear(),0,1);return{from:ymd(yf),to:ymd(today)};}
-  if(key==='lastyear'){var ly=today.getFullYear()-1;return{from:ly+'-01-01',to:ly+'-12-31'};}
+  if(key==='lastquarter'){var q2=Math.floor(today.getMonth()/3)-1,yr2=today.getFullYear();if(q2<0){q2=3;yr2--;}var lqf=new Date(yr2,q2*3,1);var lqt=new Date(yr2,q2*3+3,0);return{from:ymd(lqf),to:ymd(lqt)};}
+  if(key==='year')return{from:today.getFullYear()+'-01-01',to:ymd(today)};
   return null;
 }
 function applyQuickRange(key,btn){
@@ -706,8 +704,14 @@ function buildTabs(D){
   var cPop=cwrap.querySelector('#customPeriodPop');
   cBtn.onclick=function(e){
     e.stopPropagation();
-    cPop.classList.toggle('open');
-    cBtn.classList.toggle('active',cPop.classList.contains('open'));
+    var opening=!cPop.classList.contains('open');
+    cPop.classList.toggle('open',opening);
+    cBtn.classList.toggle('active',opening);
+    if(opening){
+      var r=cBtn.getBoundingClientRect();
+      cPop.style.top=(r.bottom+6)+'px';
+      cPop.style.left=Math.max(8,r.right-224)+'px';
+    }
   };
   cwrap.querySelector('#customPeriodPop').addEventListener('click',function(e){e.stopPropagation();});
   document.addEventListener('click',function(){cPop.classList.remove('open');cBtn.classList.remove('active');});
@@ -986,8 +990,8 @@ function initMainCharts(D){
     {type:'line',data:M.map(function(){return q1g;}),borderColor:'#aaa',borderDash:[5,3],backgroundColor:'transparent',pointRadius:0,borderWidth:1.5}
   ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){return ctx.raw+'%';}}}},scales:{y:{min:50,max:90,grid:{color:'#f0f0f0'},ticks:{callback:function(v){return v+'%';}}}}}});
   mkChart('cWaarde',{type:'bar',data:{labels:M,datasets:[
-    {data:M.map(function(m){return MD[m].wi;}),backgroundColor:M.map(function(_,i){return MCOLS[i%MCOLS.length]+'88';})},
-    {data:M.map(function(m){return MD[m].wb;}),backgroundColor:M.map(function(_,i){return MCOLS[i%MCOLS.length];})}
+    {data:M.map(function(m){return MD[m].wi;}),backgroundColor:'#F9CD92'},
+    {data:M.map(function(m){return MD[m].wb;}),backgroundColor:'#F59901'}
   ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'#f0f0f0'},ticks:{callback:function(v){return '€'+Math.round(v/1000)+'k';}}}}}});
   mkChart('cAdvConv',{type:'bar',data:{labels:AN,datasets:M.map(function(m,i){return{label:m.slice(0,3),data:AN.map(function(a){return AD[a][m]?AD[a][m].conv:0;}),backgroundColor:MCOLS[i%MCOLS.length]};})},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:11,font:{size:11}}},tooltip:{callbacks:{label:function(ctx){var a=AN[ctx.dataIndex],m=M[ctx.datasetIndex],d=AD[a][m];return d?m+': '+d.conv+'% ('+d.b+'/'+d.n+')':'';}}}},scales:{x:{ticks:{autoSkip:false}},y:{min:35,max:100,grid:{color:'#f0f0f0'},ticks:{callback:function(v){return v+'%';}}}}}});
   mkChart('cAdvWaarde',{type:'bar',data:{labels:AN,datasets:M.map(function(m,i){return{label:m.slice(0,3),data:AN.map(function(a){return AD[a][m]?AD[a][m].wi:0;}),backgroundColor:MCOLS[i%MCOLS.length]};})},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:11,font:{size:11}}}},scales:{x:{ticks:{autoSkip:false}},y:{grid:{color:'#f0f0f0'},ticks:{callback:function(v){return '€'+Math.round(v/1000)+'k';}}}}}});
