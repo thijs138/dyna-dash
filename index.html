@@ -652,7 +652,8 @@ function applyPeriod(fromStr,toStr){
   if(tabBtn)tabBtn.classList.add('active');
   setTimeout(function(){
     initMainCharts(S.view);
-    selProv('Totaal',document.querySelector('.mb'));
+    var provPg=document.getElementById('pg_prov');
+    selProv('Totaal',provPg?provPg.querySelector('.mb.active'):null);
   },80);
 }
 function buildTabs(D){
@@ -757,7 +758,8 @@ function switchPage(id,el){
     if(id==='pi'){renderProductInsights();startBulkMeetbonFetch();return;}
     if(id==='prov'){
       var provPg=document.getElementById('pg_prov');
-      selProv('Totaal',provPg?provPg.querySelector('.mb.active')||provPg.querySelector('.mb'):null);
+      var activeBtn=provPg?(provPg.querySelector('.mb.active')||provPg.querySelector('.mb')):null;
+      selProv(activeBtn?activeBtn.textContent.trim():'Totaal',activeBtn);
       // canvas was net zichtbaar geworden; de layout kan nog niet helemaal gezet zijn op
       // het moment dat de chart werd aangemaakt, waardoor hij leeg blijft — forceer een
       // resize zodra de volgende animatieframe bevestigt dat de afmetingen kloppen.
