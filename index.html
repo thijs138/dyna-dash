@@ -2050,6 +2050,7 @@ window.addEventListener('pagehide',function(){flushCacheSave();});
 var SUPABASE_URL='https://qpvbkmehpyoqqfqpgxws.supabase.co';
 var SUPABASE_PUBLISHABLE_KEY='sb_publishable_ihSYPBQKmiUPWJ63NcS3UA_xGJvX-wv';
 var sb=supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+var _authHashType=(function(){var m=/[#&]type=([a-z]+)/.exec(window.location.hash||'');return m?m[1]:null;})();
 var _appBooted=false;
 function showLoginScreen(){
   document.getElementById('login-screen').style.display='flex';
@@ -2133,13 +2134,18 @@ function inviteTeammate(){
       });
   }).catch(function(e){btn.disabled=false;btn.textContent='Uitnodigen';msg.textContent='Kon niet uitnodigen: '+e.message;msg.style.display='block';});
 }
+var _isInviteOrRecovery=_authHashType==='invite'||_authHashType==='recovery';
 sb.auth.getSession().then(function(res){
-  if(res.data&&res.data.session)showAppScreen();
+  if(res.data&&res.data.session){
+    if(_isInviteOrRecovery)showResetScreen();
+    else showAppScreen();
+  }
   else showLoginScreen();
 });
 sb.auth.onAuthStateChange(function(event){
   if(event==='SIGNED_OUT')showLoginScreen();
   else if(event==='PASSWORD_RECOVERY')showResetScreen();
+  else if(event==='SIGNED_IN'&&_isInviteOrRecovery)showResetScreen();
 });
 </script>
 </body>
