@@ -541,7 +541,7 @@ function buildTabs(D){
     {id:'prov',lbl:'&#128506;&#65039; Provincie',cls:''},
     {id:'regio',lbl:'&#128205; Adv. per regio',cls:''},
     {id:'nab',lbl:'&#128222; Nabellen',cls:''},
-    {id:'nab2',lbl:'&#127919; Nabellen detail',cls:'tg'}
+    {id:'nab2',lbl:'&#9888;&#65039; Actie nodig',cls:'tg'}
   ];
   var defsAfter=[];
   if(fdTargetMonths().filter(function(m){return D.months.indexOf(m)>-1;}).length){
@@ -623,7 +623,7 @@ function switchPage(id,el){
   setTimeout(function(){
     if(!S.data)return;
     var D=S.data;
-    if(id==='nab2'){initNab2Charts(D);return;}
+    if(id==='nab2'){renderNabActie();return;}
     if(id==='pi'){renderProductInsights();startBulkMeetbonFetch();return;}
     // month page
     D.months.forEach(function(m){
@@ -773,43 +773,12 @@ function buildAllPages(D){
     '<div class="sec">Redenen per maand</div>'+
     '<div class="scr"><table><thead><tr><th>Reden</th>'+M.map(function(m){return '<th>'+m+'</th>';}).join('')+'<th>Totaal</th></tr></thead><tbody>'+rdnR+'</tbody></table></div>'
   );
-  // ── NABELLEN DETAIL ────────────────────────────────────────────────────
-  var totContact=M.reduce(function(s,m){return s+MD[m].nr;},0);
-  var totNb=M.reduce(function(s,m){return s+MD[m].nb;},0);
-  var totOpen=AN.reduce(function(s,a){return s+M.reduce(function(ss,m){return ss+(AD[a][m]?AD[a][m].openK:0);},0);},0);
-  var totOpenW=AN.reduce(function(s,a){return s+M.reduce(function(ss,m){return ss+(AD[a][m]?AD[a][m].openW:0);},0);},0);
-  var sCA=M.map(function(m){return MD[m].snelConv;}).filter(function(v){return v>0;});
-  var lCA=M.map(function(m){return MD[m].laatConv;}).filter(function(v){return v>0;});
-  var snelA=sCA.length?r1(sCA.reduce(function(a,b){return a+b;},0)/sCA.length):0;
-  var laatA=lCA.length?r1(lCA.reduce(function(a,b){return a+b;},0)/lCA.length):0;
-  var nabAdvR=AN.map(function(a){
-    var allD=M.map(function(m){return AD[a][m];}).filter(Boolean);
-    if(!allD.length)return'';
-    var tn2=allD.reduce(function(s,d){return s+d.n;},0),tb2=allD.reduce(function(s,d){return s+d.b;},0);
-    var tc2=allD.reduce(function(s,d){return s+d.nr;},0),tna=allD.reduce(function(s,d){return s+(d.convNa||0);},0);
-    var top2=allD.reduce(function(s,d){return s+d.openK;},0),topW=allD.reduce(function(s,d){return s+d.openW;},0);
-    var cnap=tc2>0?r1(tna/tc2*100):0;
-    var tr2=allD.reduce(function(acc,d){Object.entries(d.red||{}).forEach(function(e){acc[e[0]]=(acc[e[0]]||0)+e[1];});return acc;},{});
-    var tr3=Object.entries(tr2).sort(function(a,b){return b[1]-a[1];})[0];
-    var oc=top2>5?'style="background:#fff3e0;color:#e65100;font-weight:700"':'';
-    return '<tr><td><strong>'+a+'</strong></td><td>'+tn2+'</td><td>'+tb2+'</td><td>'+(tn2-tb2)+'</td><td>'+tc2+'</td><td>'+pc(cnap)+'</td><td '+oc+'>'+top2+'<br><small>'+ef(topW)+'</small></td><td style="font-size:11px;color:#666">'+(tr3?tr3[0]:'—')+'</td></tr>';
-  }).join('');
-  addPage('nab2',
-    '<div class="sec sgr">&#127919; Nabellen detail per adviseur</div>'+
-    '<div class="kg">'+
-    kpi('kg2',totContact.toString(),'Totaal benaderd','alle maanden')+
-    kpi('ka',totNb.toString(),'Besteld na contact',(totContact>0?r1(totNb/totContact*100):0)+'% conv')+
-    kpi('kr',totOpen.toString(),'Open kansen',ef(totOpenW)+' te halen')+
-    kpi('kb',snelA+'%','Snel ≤14 dgn','vs '+laatA+'% bij laat')+
-    '</div>'+
-    '<div class="r2"><div class="cc full"><div class="cct">Per adviseur &mdash; direct / na contact / geen resultaat / open kansen</div><div class="leg"><span><span class="dot" style="background:#27ae60"></span>Direct</span><span><span class="dot" style="background:#F59901"></span>Na contact</span><span><span class="dot" style="background:#ff9800"></span>Geen result.</span><span><span class="dot" style="background:#ef5350"></span>Open kansen</span></div><div style="height:310px"><canvas id="cNabAdv"></canvas></div></div></div>'+
-    '<div class="sec sgr">Detailtabel</div>'+
-    '<div class="scr"><table><thead><tr><th>Adviseur</th><th>Metingen</th><th>Direct</th><th>Niet direct</th><th>Contact</th><th>Conv na</th><th class="hg">Open kansen</th><th>Top reden</th></tr></thead><tbody>'+nabAdvR+'</tbody></table></div>'+
-    '<div class="r2">'+
-    '<div class="cc"><div class="cct">Mail vs bellen conv%</div><div style="height:250px"><canvas id="cMailVsBel"></canvas></div></div>'+
-    '<div class="cc"><div class="cct">Gem. dagen tot contact</div><div style="height:250px"><canvas id="cSnelheid"></canvas></div></div>'+
-    '</div>'
-  );
+  // ── NABELLEN: ACTIE NODIG ────────────────────────────────────────────────
+  // Vervangt de oude "Nabellen detail"-pagina: een directe actielijst van klanten die nog
+  // niet besteld hebben, gegroepeerd op reden (gaat bestellen / nog mee bezig / nogmaals
+  // meten / geen gehoor), met e-mailadres uit de meetbon zodra die is opgehaald.
+  addPage('nab2','');
+  renderNabActie();
   // ── PER MAAND PAGINA'S ──────────────────────────────────────────────────
   // Each month page gets its OWN unique canvas IDs based on month index
   M.forEach(function(m,mi){
@@ -937,21 +906,6 @@ function initMainCharts(D){
   var allRed={};M.forEach(function(m){Object.entries(MD[m].red||{}).forEach(function(e){allRed[e[0]]=(allRed[e[0]]||0)+e[1];});});
   var rs=Object.entries(allRed).sort(function(a,b){return b[1]-a[1];}).slice(0,8);
   mkChart('cReden',{type:'doughnut',data:{labels:rs.map(function(x){return x[0].length>24?x[0].slice(0,24)+'...':x[0];}),datasets:[{data:rs.map(function(x){return x[1];}),backgroundColor:CAT,borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{font:{size:10},boxWidth:10}}}}});
-}
-function initNab2Charts(D){
-  var Dx=D||S.data;if(!Dx)return;
-  var M=Dx.months,AN=Dx.adviseurs,AD=Dx.AD;
-  mkChart('cNabAdv',{type:'bar',data:{labels:AN,datasets:[
-    {label:'Direct',data:AN.map(function(a){return M.reduce(function(s,m){return s+(AD[a][m]?AD[a][m].b:0);},0);}),backgroundColor:GR,borderRadius:2},
-    {label:'Na contact',data:AN.map(function(a){return M.reduce(function(s,m){return s+(AD[a][m]?AD[a][m].convNa||0:0);},0);}),backgroundColor:O,borderRadius:2},
-    {label:'Contact geen result.',data:AN.map(function(a){return M.reduce(function(s,m){return s+(AD[a][m]?Math.max(0,(AD[a][m].nr||0)-(AD[a][m].convNa||0)):0);},0);}),backgroundColor:'#ff9800',borderRadius:2},
-    {label:'Open kansen',data:AN.map(function(a){return M.reduce(function(s,m){return s+(AD[a][m]?AD[a][m].openK:0);},0);}),backgroundColor:RD,borderRadius:2}
-  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:11,font:{size:11}}}},scales:{x:{stacked:true,ticks:{autoSkip:false}},y:{stacked:true,grid:{color:'#f0f0f0'}}}}});
-  mkChart('cMailVsBel',{type:'bar',data:{labels:AN,datasets:[
-    {label:'Mail %',data:AN.map(function(a){var arr=M.filter(function(m){return AD[a][m]&&AD[a][m].mail>0;});return arr.length?r1(arr.reduce(function(s,m){return s+AD[a][m].mailConv*AD[a][m].mail;},0)/arr.reduce(function(s,m){return s+AD[a][m].mail;},0)):0;}),backgroundColor:BL,borderRadius:3},
-    {label:'Bellen %',data:AN.map(function(a){var arr=M.filter(function(m){return AD[a][m]&&AD[a][m].bellen>0;});return arr.length?r1(arr.reduce(function(s,m){return s+AD[a][m].belConv*AD[a][m].bellen;},0)/arr.reduce(function(s,m){return s+AD[a][m].bellen;},0)):0;}),backgroundColor:O,borderRadius:3}
-  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:11,font:{size:11}}}},scales:{x:{ticks:{autoSkip:false}},y:{min:0,max:50,grid:{color:'#f0f0f0'},ticks:{callback:function(v){return v+'%';}}}}}});
-  mkChart('cSnelheid',{type:'bar',data:{labels:AN,datasets:[{data:AN.map(function(a){var arr=M.filter(function(m){return AD[a][m]&&AD[a][m].gemD>0;});return arr.length?r1(arr.reduce(function(s,m){return s+AD[a][m].gemD;},0)/arr.length):0;}),backgroundColor:PU,borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){return ctx.raw+' dagen';}}}},scales:{x:{ticks:{autoSkip:false}},y:{grid:{color:'#f0f0f0'}}}}});
 }
 function initMonthCharts(D,m){
   var Dx=D||S.data;if(!Dx)return;
@@ -1208,6 +1162,73 @@ function colorFamily(raw){
   }
   return s;
 }
+// Productgroepen: specifiekere groepen EERST (bv. "rolgordijn"/"vouwgordijn"/"gordijnrail")
+// anders matcht de generieke "gordijn"-groep (laatste regel) ze al te vroeg weg.
+var PRODUCT_GROUPS=[
+  {name:'Plisségordijnen',kw:['plissé','plisse']},
+  {name:'Duo rolgordijnen',kw:['duo rolgordijn','duorolgordijn']},
+  {name:'Rolgordijnen',kw:['rolgordijn']},
+  {name:'Houten jaloezieën',kw:['houten jaloezie']},
+  {name:'Aluminium jaloezieën',kw:['aluminium jaloezie']},
+  {name:'Kunststof jaloezieën',kw:['kunststof jaloezie']},
+  {name:'Verticale lamellen',kw:['verticale lamel','vertical lamel']},
+  {name:'Vouwgordijnen',kw:['vouwgordijn']},
+  {name:'Gordijnrail',kw:['gordijnrail','gordijnroede']},
+  {name:'Gordijnen',kw:['gordijn']},
+  {name:'Horren',kw:['hor']},
+  {name:'Overig',kw:[]}
+];
+function productGroup(raw){
+  var s=String(raw==null?'':raw).trim();
+  if(!s)return'Overig';
+  var low=s.toLowerCase();
+  for(var i=0;i<PRODUCT_GROUPS.length;i++){
+    var g=PRODUCT_GROUPS[i];
+    for(var j=0;j<g.kw.length;j++){
+      if(low.indexOf(g.kw[j])!==-1)return g.name;
+    }
+  }
+  return'Overig';
+}
+// Herkent de reden-vrije-tekst uit de bellijst en groepeert naar een van de vier
+// "actie nodig"-categorieën die relevant zijn voor nabellen. Rijen die niet in een van
+// deze categorieën vallen (bv. "Te duur", "Geen interesse") krijgen geen categorie en
+// verschijnen niet in de actielijst — daar is simpelweg geen vervolgactie voor nodig.
+var REDEN_ACTIE_CATS=[
+  {name:'Gaat bestellen',kw:['gaat bestellen','gaat nog bestellen','wil bestellen','bestelt nog','gaat het bestellen'],re:[]},
+  {name:'Nog mee bezig / in overweging',kw:['nog mee bezig','denkt na','in overweging','twijfelt','beraad','nog over na','bezig met'],re:[]},
+  {name:'Nogmaals meten',kw:['hermeting'],re:[/nogmaals.*meten/,/opnieuw.*meten/,/extra.*meting/,/her.?meting/]},
+  {name:'Geen gehoor',kw:['geen gehoor','niet bereikbaar','geen contact gekregen','voicemail','niet opgenomen'],re:[]}
+];
+function redenActieCategorie(reden){
+  var s=String(reden==null?'':reden).trim();
+  if(!s)return null;
+  var low=s.toLowerCase();
+  for(var i=0;i<REDEN_ACTIE_CATS.length;i++){
+    var cat=REDEN_ACTIE_CATS[i];
+    for(var j=0;j<cat.kw.length;j++){
+      if(low.indexOf(cat.kw[j])!==-1)return cat.name;
+    }
+    for(var k=0;k<cat.re.length;k++){
+      if(cat.re[k].test(low))return cat.name;
+    }
+  }
+  return null;
+}
+// Zelfde aanname als buildAdvProductConversion: "besteld" is bekend per ORDER, dus elk
+// ingemeten product van die order telt als besteld zodra de order besteld is.
+function buildProductGroupConversion(entries){
+  var m={};
+  entries.forEach(function(x){
+    if(x.besteld===null||!x.p.naam)return;
+    var g=productGroup(x.p.naam);
+    if(!m[g])m[g]={groep:g,ingemeten:0,besteld:0};
+    m[g].ingemeten++;
+    if(x.besteld)m[g].besteld++;
+  });
+  return Object.values(m).map(function(d){d.conv=d.ingemeten>0?r1(d.besteld/d.ingemeten*100):0;return d;})
+    .sort(function(a,b){return b.ingemeten-a.ingemeten;});
+}
 // Woorden die productnamen onnodig lang maken, afgekort zodat het verschil tussen
 // collecties/varianten (bv. "Home honingraat" vs "Slim") zichtbaar blijft i.p.v. afgekapt.
 var NAME_ABBR=[
@@ -1351,6 +1372,13 @@ function renderProductInsights(){
   var advConvTable=advConv.length?('<div class="sec" style="margin-top:4px">Conversie per adviseur per product</div>'+
     '<p class="unote" style="max-width:none;text-align:left;margin-bottom:8px">Gebaseerd op de "besteld"-status van de hele order in de bellijst — als een order besteld is, telt elk ingemeten product van die order als besteld. Top 20, gesorteerd op meest ingemeten.</p>'+
     '<div class="scr"><table><thead><tr><th>Adviseur</th><th>Product</th><th>Ingemeten</th><th>Besteld</th><th>Conversie</th></tr></thead><tbody>'+advConvRows+'</tbody></table></div>'):'';
+  var groupConv=buildProductGroupConversion(entries);
+  var groupRows=groupConv.map(function(d){
+    return '<tr><td><strong>'+escapeHtml(d.groep)+'</strong></td><td>'+d.ingemeten+'</td><td>'+d.besteld+'</td><td>'+pc(d.conv)+'</td></tr>';
+  }).join('');
+  var groupTable=groupConv.length?('<div class="sec" style="margin-top:4px">Productgroepen &mdash; ingemeten &amp; conversie</div>'+
+    '<p class="unote" style="max-width:none;text-align:left;margin-bottom:8px">Alle ingemeten producten samengevoegd per groep (bv. alle plissévarianten als &eacute;&eacute;n "Plisségordijnen").</p>'+
+    '<div class="scr"><table><thead><tr><th>Productgroep</th><th>Ingemeten</th><th>Besteld</th><th>Conversie</th></tr></thead><tbody>'+groupRows+'</tbody></table></div>'):'';
   root.innerHTML=progress+
     '<div class="kg">'+
     kpi('ka',tickets.length.toString(),'Meetbonnen opgehaald','huidige + vorige maand')+
@@ -1358,6 +1386,7 @@ function renderProductInsights(){
     kpi('',avgPerOrder.toString(),'Gem. producten/order','')+
     (avgB&&avgH?kpi('',avgB+' &times; '+avgH+' cm','Gem. afmeting',''):'')+
     '</div>'+
+    groupTable+
     '<div class="r2">'+
     '<div class="cc"><div class="cct">Top productnamen</div>'+rankList(naamT,8,abbreviateProductName)+'</div>'+
     '<div class="cc"><div class="cct">Top kleuren</div>'+(kleurT.length?'<div style="height:220px"><canvas id="cPiKleur"></canvas></div>':'<p class="unote" style="max-width:none;text-align:left">Geen data.</p>')+'</div>'+
@@ -1562,10 +1591,42 @@ function lookupMeetbonTicket(ordr){
   if(!_meetbonIndex)return null;
   return _meetbonIndex[normOrdr(ordr)]||null;
 }
+function lookupMeetbonEmail(ordr){
+  var match=lookupMeetbonTicket(ordr);
+  if(!match)return null;
+  var cached=(S.meetbonCache||{})[match.ticketId];
+  return(cached&&cached.header&&cached.header.email)||null;
+}
 function fdIndexProgressRender(){
-  var pgFd=document.getElementById('pg_fd'),pgPi=document.getElementById('pg_pi');
+  var pgFd=document.getElementById('pg_fd'),pgPi=document.getElementById('pg_pi'),pgNab2=document.getElementById('pg_nab2');
   if(pgFd&&pgFd.classList.contains('active'))renderFdTable();
   if(pgPi&&pgPi.classList.contains('active'))renderProductInsights();
+  if(pgNab2&&pgNab2.classList.contains('active'))renderNabActie();
+}
+function renderNabActie(){
+  var pg=document.getElementById('pg_nab2');
+  if(!pg)return;
+  var D=S.data;if(!D)return;
+  var groups={};
+  REDEN_ACTIE_CATS.forEach(function(c){groups[c.name]=[];});
+  D.rows.filter(function(r){return !r.isB;}).forEach(function(r){
+    var cat=redenActieCategorie(r.reden);
+    if(cat)groups[cat].push(r);
+  });
+  var totaal=REDEN_ACTIE_CATS.reduce(function(s,c){return s+groups[c.name].length;},0);
+  var sections=REDEN_ACTIE_CATS.map(function(c){
+    var list=groups[c.name];
+    if(!list.length)return'';
+    var rowsHtml=list.map(function(r){
+      var email=lookupMeetbonEmail(r.ordr);
+      return '<tr><td><strong>'+escapeHtml(r.klant||'—')+'</strong></td><td>'+escapeHtml(r.ordr||'—')+'</td><td>'+escapeHtml(r.adv||'')+'</td><td>'+escapeHtml(r.maand)+'</td><td>'+(email?'<a href="mailto:'+escapeHtml(email)+'">'+escapeHtml(email)+'</a>':'<span style="color:#bbb;font-size:11px">nog niet bekend</span>')+'</td></tr>';
+    }).join('');
+    return '<div class="sec sgr">'+escapeHtml(c.name)+' ('+list.length+')</div>'+
+      '<div class="scr"><table><thead><tr><th>Klant</th><th>Order</th><th>Adviseur</th><th>Maand</th><th>E-mail</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>';
+  }).join('');
+  pg.innerHTML='<div class="sec sgr">&#128222; Nabellen &mdash; actie nodig</div>'+
+    '<div class="ibox ibl"><div class="it">&#8505;&#65039; Wie heeft actie nodig?</div><p>Klanten die nog niet besteld hebben, gegroepeerd op reden ('+REDEN_ACTIE_CATS.map(function(c){return c.name;}).join(', ')+'). E-mailadres komt uit de meetbon en verschijnt zodra die is opgehaald.</p></div>'+
+    (totaal?sections:'<p class="unote" style="max-width:none;text-align:left">Geen rijen met een van deze redenen gevonden.</p>');
 }
 // Gedeeld tussen ticket-index-opbouw en bulk-meetbon-ophalen: beide lopen vlak na elkaar
 // (of tegelijk) bij het openen van de pagina en praten anders niet met elkaar, waardoor
@@ -1860,6 +1921,11 @@ function parseHeader(fullText){
   if(m1){out.datum=m1[1].trim();out.adviseur=m1[2].trim();}
   var m2=fullText.match(/Meetservice aanvraag\s*([A-Za-z0-9-]+)/i);
   if(m2)out.aanvraagCode=m2[1].trim();
+  // Klant-e-mailadres staat ergens los in de meetbon-tekst; pak het eerste e-mailadres dat
+  // niet ons eigen support-domein is (dat is de afzender/CC, niet de klant).
+  var mails=fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g)||[];
+  var klantMail=mails.find(function(e){return !/raamdecoratie\.com|window-decoration\.com|freshdesk\.com$/i.test(e);});
+  if(klantMail)out.email=klantMail.toLowerCase();
   return out;
 }
 // Adres staat op pagina 1 na de klantgegevens: straat+huisnr, dan "postcode plaats" aan elkaar.
