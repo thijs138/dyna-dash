@@ -64,16 +64,10 @@ body{font-family:"Manrope",Arial,sans-serif;background:var(--bg);color:var(--dk)
 .tab.tb{color:var(--bl)}.tab.tb.active{color:var(--bl);border-bottom-color:var(--bl)}
 .tab.tu{background:var(--or);color:var(--dk);border-radius:20px;margin:8px 0 8px auto;padding:8px 16px;font-weight:700;border-bottom:none;text-align:center;box-shadow:0 2px 8px rgba(245,153,1,.22)}
 .tab.tu:hover{background:#e08800}
-.monthsel-wrap{padding:9px 0;border-top:none;border-bottom:none;margin:0 0 0 6px;display:flex;align-items:center;gap:8px}
-.monthsel-wrap label{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#bbb;white-space:nowrap}
-.monthsel{padding:7px 10px;border:1.5px solid var(--bd);border-radius:20px;font-family:inherit;font-size:12.5px;color:var(--dk);background:var(--wh);cursor:pointer}
-.monthsel:focus{outline:none;border-color:var(--or)}
-.daterange-wrap{border-top:none;padding-top:9px;margin-left:6px}
-.daterange-row{display:flex;gap:6px;margin-bottom:0}
-.dateinp{min-width:0;padding:6px 8px;border:1.5px solid var(--bd);border-radius:20px;font-family:inherit;font-size:11.5px;color:var(--dk);background:var(--wh)}
-.dateinp:focus{outline:none;border-color:var(--or)}
-.daterange-btn{padding:7px 14px;border:1.5px solid var(--or);border-radius:20px;font-family:inherit;font-size:12px;font-weight:700;color:var(--or);background:var(--wh);cursor:pointer;white-space:nowrap}
-.daterange-btn:hover{background:var(--or);color:#fff}
+.quickf-wrap{flex-basis:100%;display:flex;align-items:center;gap:6px;padding:8px 0;margin:0;border-top:1px solid rgba(255,255,255,.08)}
+.qf{padding:6px 14px;border:1.5px solid rgba(255,255,255,.18);border-radius:20px;font-family:inherit;font-size:12px;font-weight:600;color:#ccc;background:transparent;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.qf:hover{border-color:var(--or);color:#fff}
+.qf.active{background:var(--or);border-color:var(--or);color:var(--dk);font-weight:700}
 .tab:hover:not(.tu):not(.active){color:var(--dk)}
 .sidebar-ov{display:none}
 @media(max-width:900px){
@@ -590,10 +584,44 @@ function renderDashboard(){
   S.charts={};
   buildTabs(D);
   buildAllPages(D);
+  // standaard: toon de huidige maand bij openen
+  applyQuickRange('month',document.querySelector('.qf[data-k="month"]'));
   // init always-visible charts after a small delay
   setTimeout(function(){initMainCharts(D);},100);
 }
 // ── tabs ──────────────────────────────────────────────────────────────────
+var QUICK_RANGES=[
+  {key:'today',lbl:'Vandaag'},
+  {key:'yesterday',lbl:'Gisteren'},
+  {key:'week',lbl:'Deze week'},
+  {key:'month',lbl:'Deze maand'},
+  {key:'lastmonth',lbl:'Vorige maand'},
+  {key:'quarter',lbl:'Dit kwartaal'},
+  {key:'year',lbl:'Dit jaar'},
+  {key:'lastyear',lbl:'Vorig jaar'}
+];
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function quickRangeDates(key){
+  var now=new Date();
+  var today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(key==='today')return{from:ymd(today),to:ymd(today)};
+  if(key==='yesterday'){var y=new Date(today);y.setDate(y.getDate()-1);return{from:ymd(y),to:ymd(y)};}
+  if(key==='week'){var dow=(today.getDay()+6)%7;var mon=new Date(today);mon.setDate(mon.getDate()-dow);return{from:ymd(mon),to:ymd(today)};}
+  if(key==='month'){var first=new Date(today.getFullYear(),today.getMonth(),1);return{from:ymd(first),to:ymd(today)};}
+  if(key==='lastmonth'){var lf=new Date(today.getFullYear(),today.getMonth()-1,1);var lt=new Date(today.getFullYear(),today.getMonth(),0);return{from:ymd(lf),to:ymd(lt)};}
+  if(key==='quarter'){var q=Math.floor(today.getMonth()/3);var qf=new Date(today.getFullYear(),q*3,1);return{from:ymd(qf),to:ymd(today)};}
+  if(key==='year'){var yf=new Date(today.getFullYear(),0,1);return{from:ymd(yf),to:ymd(today)};}
+  if(key==='lastyear'){var ly=today.getFullYear()-1;return{from:ly+'-01-01',to:ly+'-12-31'};}
+  return null;
+}
+function applyQuickRange(key,btn){
+  var r=quickRangeDates(key);
+  if(!r||!S.data)return;
+  document.querySelectorAll('.qf').forEach(function(b){b.classList.remove('active');});
+  if(btn)btn.classList.add('active');
+  renderCustomRangePage(S.data,r.from,r.to);
+  switchPage('custom',null);
+}
 function buildTabs(D){
   var bar=document.getElementById('tabBar');
   var defsBefore=[
@@ -604,55 +632,31 @@ function buildTabs(D){
     {id:'nab',lbl:'&#128222; Nabellen',cls:''},
     {id:'nab2',lbl:'&#9888;&#65039; Actie nodig',cls:'tg'}
   ];
-  var defsAfter=[];
   if(fdTargetMonths().filter(function(m){return D.months.indexOf(m)>-1;}).length){
-    defsAfter.push({id:'fd',lbl:'&#128206; Meetbonnen',cls:''});
-    defsAfter.push({id:'pi',lbl:'&#127912; Productinzichten',cls:''});
+    defsBefore.push({id:'fd',lbl:'&#128206; Meetbonnen',cls:''});
+    defsBefore.push({id:'pi',lbl:'&#127912; Productinzichten',cls:''});
   }
-  defsAfter.push({id:'dl',lbl:'&#8659;&#65039; Downloads',cls:''});
-  defsAfter.push({id:'up',lbl:'&#8679; Nieuw bestand',cls:'tu'});
+  defsBefore.push({id:'dl',lbl:'&#8659;&#65039; Downloads',cls:''});
+  var defsAfter=[{id:'up',lbl:'&#8679; Nieuw bestand',cls:'tu'}];
   bar.innerHTML='';
-  function renderBtn(t,isFirst){
+  function renderBtn(t){
     var btn=document.createElement('button');
-    btn.className='tab '+(t.cls)+(isFirst?' active':'');
+    btn.className='tab '+(t.cls);
     btn.innerHTML=t.lbl;
     btn.setAttribute('data-id',t.id);
     btn.onclick=function(){switchPage(t.id,btn);};
     bar.appendChild(btn);
   }
-  defsBefore.forEach(function(t,i){renderBtn(t,i===0);});
-  // maand-detail: één dropdown i.p.v. een los tabblad per maand
-  if(D.months.length){
-    var wrap=document.createElement('div');
-    wrap.className='monthsel-wrap';
-    wrap.innerHTML='<label for="monthSelect">Per maand</label>'+
-      '<select id="monthSelect" class="monthsel"><option value="">&mdash; kies een maand &mdash;</option>'+
-      D.months.map(function(m){return '<option value="m_'+m+'">'+m+'</option>';}).join('')+
-      '</select>';
-    bar.appendChild(wrap);
-    wrap.querySelector('select').addEventListener('change',function(){
-      if(this.value)switchPage(this.value,null);
-    });
-    // eigen periode: zoek op een eigen van/tot-datumbereik (per dag)
-    var wrap2=document.createElement('div');
-    wrap2.className='monthsel-wrap daterange-wrap';
-    wrap2.innerHTML='<label>Eigen periode</label>'+
-      '<div class="daterange-row">'+
-      '<input type="date" id="dateFrom" class="dateinp">'+
-      '<input type="date" id="dateTo" class="dateinp">'+
-      '</div>'+
-      '<button type="button" class="daterange-btn" id="dateRangeBtn">Toon periode</button>';
-    bar.appendChild(wrap2);
-    wrap2.querySelector('#dateRangeBtn').addEventListener('click',function(){
-      var f=document.getElementById('dateFrom').value;
-      var t=document.getElementById('dateTo').value;
-      if(!f||!t){alert('Kies zowel een van- als een tot-datum.');return;}
-      if(f>t){alert('De van-datum moet voor (of gelijk aan) de tot-datum liggen.');return;}
-      renderCustomRangePage(S.data,f,t);
-      switchPage('custom',null);
-    });
-  }
-  defsAfter.forEach(function(t){renderBtn(t,false);});
+  defsBefore.forEach(renderBtn);
+  defsAfter.forEach(renderBtn);
+  // tweede rij: snelle periode-filters (dag/week/maand/kwartaal/jaar)
+  var qwrap=document.createElement('div');
+  qwrap.className='quickf-wrap';
+  qwrap.innerHTML=QUICK_RANGES.map(function(q){return '<button type="button" class="qf" data-k="'+q.key+'">'+q.lbl+'</button>';}).join('');
+  bar.appendChild(qwrap);
+  qwrap.querySelectorAll('.qf').forEach(function(btn){
+    btn.onclick=function(){applyQuickRange(btn.getAttribute('data-k'),btn);};
+  });
 }
 function toggleSidebar(){
   var d=document.getElementById('dashboard');
