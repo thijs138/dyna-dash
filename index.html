@@ -1963,6 +1963,17 @@ function startBulkMeetbonFetch(){
       if(match)allTickets.push(match.ticketId);
     });
     allTickets=allTickets.filter(function(t,i){return allTickets.indexOf(t)===i;});
+    // Eenmalige migratie: meetbonnen die al gecached zijn maar geen adres opleverden,
+    // kwamen vaak van een Belgisch adres (postcode zonder 2-letterige toevoeging, bv.
+    // "2222 Heist-op-den-Berg") — de oude parser herkende dat formaat niet. De ruwe
+    // PDF-tekst staat al in de cache, dus dit kan zonder opnieuw op te halen.
+    allTickets.forEach(function(t){
+      var c=S.meetbonCache[t];
+      if(c&&!c.adres&&c.raw){
+        var adres=parseAddressFromLines(c.raw.split('\n'));
+        if(adres){c.adres=adres;scheduleCacheSave();}
+      }
+    });
     // Provincie-info uit al eerder opgehaalde (en dus al gecachete) meetbonnen direct
     // toepassen — zonder dit ging die info elke sessie verloren, want enrichProvince...()
     // werd voorheen alleen aangeroepen als bijwerking van een ECHTE (netwerk-)fetch.
@@ -2171,13 +2182,21 @@ function parseHeader(fullText){
   return out;
 }
 // Adres staat op pagina 1 na de klantgegevens: straat+huisnr, dan "postcode plaats" aan elkaar.
-function parseAddress(pagesLines){
-  var page1=pagesLines[0]||[];
-  for(var i=1;i<page1.length;i++){
-    var m=page1[i].match(/^(\d{4})\s?([A-Z]{2})\s+(.+)$/);
-    if(m)return{straat:page1[i-1]||null,postcode:m[1]+' '+m[2],pc4:m[1],plaats:m[3].trim()};
+// NL-postcodes hebben een 2-letterige toevoeging (bv. "2907 BD"); Belgische postcodes niet
+// (bv. "2222 Heist-op-den-Berg") — vandaar de aparte, pas als fallback geprobeerde regex.
+function parseAddressFromLines(lines){
+  for(var i=1;i<lines.length;i++){
+    var m=lines[i].match(/^(\d{4})\s?([A-Z]{2})\s+(.+)$/);
+    if(m)return{straat:lines[i-1]||null,postcode:m[1]+' '+m[2],pc4:m[1],plaats:m[3].trim(),land:'NL'};
+  }
+  for(var j=1;j<lines.length;j++){
+    var mb=lines[j].match(/^(\d{4})\s+([A-Za-zÀ-ÖØ-öø-ÿ].{2,})$/);
+    if(mb)return{straat:lines[j-1]||null,postcode:mb[1],pc4:mb[1],plaats:mb[2].trim(),land:'BE'};
   }
   return null;
+}
+function parseAddress(pagesLines){
+  return parseAddressFromLines(pagesLines[0]||[]);
 }
 // Benadering op basis van de eerste 4 cijfers van de postcode (PC4). Provinciegrenzen
 // volgen de postcode-indeling niet exact, dus bij grensgevallen kan dit afwijken —
@@ -2205,7 +2224,10 @@ function pc4ToProvince(pc4){
 var _provinceDirty=false;
 function enrichProvinceFromMeetbonSilent(ticketId,adres){
   if(!S.data||!adres||!adres.pc4)return null;
-  var prov=pc4ToProvince(adres.pc4);
+  // Belgische postcodes overlappen numeriek met Nederlandse (beide 4 cijfers, 1000-9999) —
+  // dus bij een Belgisch adres NIET door de NL-tabel halen (dat zou een willekeurige NL-
+  // provincie opleveren), gewoon direct als "België" labelen.
+  var prov=adres.land==='BE'?'België':pc4ToProvince(adres.pc4);
   if(!prov)return null;
   S.data.rows.forEach(function(r){var m=lookupMeetbonTicket(r.ordr);if(m&&m.ticketId===ticketId&&!r.prov){r.prov=prov;_provinceDirty=true;}});
   return prov;
