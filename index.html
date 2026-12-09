@@ -581,6 +581,20 @@ function buildDataset(rows,prevRows){
   return{rows:rows,months:months,adviseurs:adviseurs,MD:MD,AD:AD,PV:PV,NC:NC};
 }
 function r1(v){return Math.round(v*10)/10;}
+// weekdagpatroon o.b.v. meetdatum (dtM) — ma=0..zo=6
+var WD_LBL=['Maandag','Dinsdag','Woensdag','Donderdag','Vrijdag','Zaterdag','Zondag'];
+function wdStats(rows){
+  var acc=WD_LBL.map(function(){return{n:0,b:0};});
+  rows.forEach(function(r){
+    if(!r.dtM)return;
+    var d=new Date(r.dtM);
+    if(isNaN(d))return;
+    var wd=(d.getDay()+6)%7;
+    acc[wd].n++;
+    if(r.isB)acc[wd].b++;
+  });
+  return WD_LBL.map(function(lbl,i){var a=acc[i];return{lbl:lbl,n:a.n,b:a.b,conv:a.n?r1(a.b/a.n*100):0};});
+}
 // ── render ────────────────────────────────────────────────────────────────
 function renderDashboard(){
   var D=S.data;
@@ -820,6 +834,9 @@ function buildCorePages(D){
   var lastM=M[M.length-1],lastD=MD[lastM];
   // ── OVERZICHT ──────────────────────────────────────────────────────────
   var sumR=M.map(function(m){var d=MD[m];return '<tr><td>'+m+'</td><td>'+d.n+'</td><td>'+d.b+'</td><td>'+d.niet+'</td><td>'+pc(d.conv)+'</td><td>'+ef(d.wi)+'</td><td>'+ef(d.wb)+'</td><td>'+d.cwi+'%</td></tr>';}).join('');
+  var WS=wdStats(D.rows);
+  var bestBest=WS.reduce(function(a,b){return b.b>a.b?b:a;});
+  var bestConv=WS.filter(function(w){return w.n>=3;}).reduce(function(a,b){return a&&a.conv>=b.conv?a:b;},null);
   addPage('ov',
     '<div class="sec">Totaal '+M[0]+' t/m '+lastM+'</div>'+
     '<div class="kg">'+
@@ -839,9 +856,21 @@ function buildCorePages(D){
     '<div class="scr"><table><thead><tr><th>Maand</th><th>Ingemeten</th><th>Besteld</th><th>Niet</th><th>Conv%</th><th>Waarde ing.</th><th>Waarde best.</th><th>Conv%&#8364;</th></tr></thead><tbody>'+sumR+
     '<tr class="tr-sub"><td>Q1</td><td>'+q1n+'</td><td>'+q1b+'</td><td>'+(q1n-q1b)+'</td><td>'+pc(q1c)+'</td><td>'+ef(q1M.reduce(function(s,m){return s+MD[m].wi;},0))+'</td><td>'+ef(q1M.reduce(function(s,m){return s+MD[m].wb;},0))+'</td><td></td></tr>'+
     '<tr class="tr-tot"><td>Totaal</td><td>'+tN+'</td><td>'+tB+'</td><td>'+(tN-tB)+'</td><td>'+pc(tC)+'</td><td>'+ef(tWi)+'</td><td>'+ef(tWb)+'</td><td>'+tCw+'%</td></tr>'+
-    '</tbody></table></div>'
+    '</tbody></table></div>'+
+    '<div class="sec" style="margin-top:16px">Weekdagpatroon &mdash; meetdatum</div>'+
+    '<p style="font-size:11px;color:#999;margin-bottom:11px">Op welke dag van de week wordt het meest gemeten en besteld &mdash; handig voor de planning.</p>'+
+    (bestBest.n?('<div class="ibox ibl"><div class="it">&#128197; Meeste bestellingen op '+bestBest.lbl+' ('+bestBest.b+' van '+bestBest.n+' metingen)'+(bestConv?' &middot; hoogste conversie op '+bestConv.lbl+' ('+bestConv.conv+'%)':'')+'</div></div>'):'')+
+    '<div class="r2"><div class="cc full"><div class="cct">Metingen per weekdag</div><div class="leg"><span><span class="dot" style="background:#F9CD92"></span>Ingemeten</span><span><span class="dot" style="background:#F59901"></span>Besteld</span></div><div style="height:230px"><canvas id="cWeekday"></canvas></div></div></div>'
   );
   // ── ADVISEURS ──────────────────────────────────────────────────────────
+  // trend-alert: adviseur die 2+ volledige maanden op rij een dalende conversie heeft
+  // (lopende/laatste maand telt niet mee, zie Mdone — die is nog niet "af").
+  var declining=AN.filter(function(a){
+    var vals=Mdone.filter(function(m){return AD[a][m];}).map(function(m){return AD[a][m].conv;});
+    if(vals.length<3)return false;
+    for(var i=0;i<=vals.length-3;i++){if(vals[i]>vals[i+1]&&vals[i+1]>vals[i+2])return true;}
+    return false;
+  });
   var advHdr=M.map(function(m){var s=m.slice(0,3);return '<th>'+s+' ing.</th><th>'+s+' b.</th><th>'+s+'%</th>';}).join('');
   var advR=AN.map(function(a){
     var cells=M.map(function(m){var d=AD[a][m];if(!d)return '<td>—</td><td>—</td><td style="color:#ccc">—</td>';return '<td>'+d.n+'</td><td>'+d.b+'</td><td>'+pc(d.conv)+'</td>';}).join('');
@@ -850,7 +879,8 @@ function buildCorePages(D){
     var ti=Mdone.reduce(function(s,m){return s+(AD[a][m]?AD[a][m].n:0);},0);
     var tb=Mdone.reduce(function(s,m){return s+(AD[a][m]?AD[a][m].b:0);},0);
     var tc=ti>0?r1(tb/ti*100):0;
-    return '<tr><td><strong>'+a+'</strong></td>'+cells+'<td>'+tb+'/'+ti+'</td><td>'+pc(tc)+'</td></tr>';
+    var naam=declining.indexOf(a)>-1?'<span style="color:'+RD+'">&#9888;&#65039; '+a+'</span>':'<strong>'+a+'</strong>';
+    return '<tr><td>'+naam+'</td>'+cells+'<td>'+tb+'/'+ti+'</td><td>'+pc(tc)+'</td></tr>';
   }).join('');
   var avgC=M.map(function(m){return '<td>'+MD[m].n+'</td><td>'+MD[m].b+'</td><td><span class="pill pd">'+MD[m].conv+'%</span></td>';}).join('');
   advR+='<tr class="tr-avg"><td><strong>Team gem.</strong></td>'+avgC+'<td>'+tBd+'/'+tNd+'</td><td><span class="pill pd">'+tC+'%</span></td></tr>';
@@ -861,13 +891,26 @@ function buildCorePages(D){
     var worst=sc.reduce(function(a,b){return a[1]<b[1]?a:b;});
     return '<tr><td>'+m+'</td><td>'+pc(MD[m].conv)+'</td><td>'+best[0]+' '+best[1]+'%</td><td>'+worst[0]+' '+worst[1]+'%</td><td>'+r1(best[1]-worst[1])+' ppt</td></tr>';
   }).join('');
+  // snelheid tot contact per adviseur: hoe sneller nabellen, hoe hoger de conversie
+  var speedR=AN.map(function(a){
+    var sub=D.rows.filter(function(r){return r.adv===a;});
+    var hasSpeedData=sub.some(function(r){return r.hasC&&r.dtM&&r.dtB;});
+    if(!hasSpeedData)return '<tr><td><strong>'+a+'</strong></td><td style="color:#ccc">—</td><td style="color:#ccc">—</td><td style="color:#ccc">—</td><td style="color:#ccc">—</td></tr>';
+    var s=calcStats(sub);
+    var diff=r1(s.snelConv-s.laatConv);
+    return '<tr><td><strong>'+a+'</strong></td><td>'+s.gemD+' dgn</td><td>'+pc(s.snelConv)+'</td><td>'+pc(s.laatConv)+'</td><td style="color:'+(diff>=0?GR:RD)+';font-weight:700">'+(diff>=0?'+':'')+diff+' ppt</td></tr>';
+  }).join('');
   addPage('adv',
     '<div class="sec">Conversie per adviseur</div>'+
+    (declining.length?('<div class="ibox iwarn"><div class="it">&#9888;&#65039; Dalende trend: '+declining.join(', ')+'</div><p>Conversie daalt 2+ volledige maanden op rij &mdash; extra aandacht of coaching gewenst.</p></div>'):'')+
     '<div class="r2"><div class="cc full"><div class="cct">Conversie% per adviseur per maand</div><div style="height:350px"><canvas id="cAdvConv"></canvas></div></div></div>'+
     '<div class="sec">Detailtabel</div>'+
     '<div class="scr"><table><thead><tr><th>Adviseur</th>'+advHdr+'<th class="hb">Totaal</th><th class="hb">%</th></tr></thead><tbody>'+advR+'</tbody></table></div>'+
     '<div class="sec">Gemiddelden per maand</div>'+
     '<div class="scr"><table><thead><tr><th>Maand</th><th>Team gem.</th><th>Hoogst</th><th>Laagst</th><th>Spreiding</th></tr></thead><tbody>'+gemR+'</tbody></table></div>'+
+    '<div class="sec" style="margin-top:16px">Snelheid tot contact per adviseur</div>'+
+    '<p style="font-size:11px;color:#999;margin-bottom:11px">Hoe sneller nabellen, hoe hoger de conversie &mdash; conversie bij snel (&le;14 dgn) vs laat (&gt;14 dgn) contact na de meting.</p>'+
+    '<div class="scr"><table><thead><tr><th>Adviseur</th><th>Gem. dagen tot contact</th><th>Conv. snel (&le;14 dgn)</th><th>Conv. laat (&gt;14 dgn)</th><th>Verschil</th></tr></thead><tbody>'+speedR+'</tbody></table></div>'+
     '<div class="sec" style="margin-top:16px">Inmeet waarde per adviseur (&#8364;)</div>'+
     '<div class="r2"><div class="cc full"><div class="cct">Ingemeten waarde per adviseur per maand</div><div style="height:300px"><canvas id="cAdvWaarde"></canvas></div></div></div>'
   );
@@ -1012,6 +1055,11 @@ function initMainCharts(D){
   var allRed={};M.forEach(function(m){Object.entries(MD[m].red||{}).forEach(function(e){allRed[e[0]]=(allRed[e[0]]||0)+e[1];});});
   var rs=Object.entries(allRed).sort(function(a,b){return b[1]-a[1];}).slice(0,8);
   mkChart('cReden',{type:'doughnut',data:{labels:rs.map(function(x){return x[0].length>24?x[0].slice(0,24)+'...':x[0];}),datasets:[{data:rs.map(function(x){return x[1];}),backgroundColor:CAT,borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{font:{size:10},boxWidth:10}}}}});
+  var WS=wdStats(D.rows);
+  mkChart('cWeekday',{type:'bar',data:{labels:WS.map(function(w){return w.lbl;}),datasets:[
+    {label:'Ingemeten',data:WS.map(function(w){return w.n;}),backgroundColor:'#F9CD92'},
+    {label:'Besteld',data:WS.map(function(w){return w.b;}),backgroundColor:'#F59901'}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){var w=WS[ctx.dataIndex];return ctx.dataset.label+': '+ctx.raw+(ctx.datasetIndex===1?' ('+w.conv+'% conv.)':'');}}}},scales:{y:{grid:{color:'#f0f0f0'}}}}});
 }
 // ── eigen periode (per dag) ─────────────────────────────────────────────────
 function fmtNL(iso){var p=iso.split('-');return p[2]+'-'+p[1]+'-'+p[0];}
