@@ -1726,12 +1726,15 @@ function friendlyFetchError(msg){
 // (nieuwe) meetbonnen hoeft op te halen i.p.v. steeds alles opnieuw.
 function fdCacheLSKey(){return 'rd_meetbon_cache_v1';}
 function loadMeetbonCacheLS(){try{var s=localStorage.getItem(fdCacheLSKey());return s?JSON.parse(s):{};}catch(e){return{};}}
-// Ruimt tickets op die niet meer in de huidige scope (huidige+vorige maand) vallen,
-// zodat de opslag niet onbeperkt blijft doorgroeien maand na maand.
+// Ruimt alleen tickets op die niet (meer) in de globale ticket-index voorkomen (dus
+// echt ongeldig/verwijderd zijn) — NIET tickets die simpelweg buiten de op dit moment
+// gekozen periode vallen. Dat laatste gebeurde voorheen wel (scope was hardcoded
+// huidige+vorige maand), waardoor meetbonnen van elke andere periode bij elke save
+// werden weggegooid en dus telkens opnieuw opgehaald moesten worden.
 function currentValidTicketIds(){
-  if(!_meetbonIndex||!window._fdRows)return null;
+  if(!_meetbonIndex)return null;
   var set={};
-  window._fdRows.forEach(function(r){var m=lookupMeetbonTicket(r.ordr);if(m)set[m.ticketId]=true;});
+  Object.keys(_meetbonIndex).forEach(function(k){var v=_meetbonIndex[k];if(v&&v.ticketId)set[v.ticketId]=true;});
   return set;
 }
 function saveMeetbonCacheLS(){
@@ -1960,6 +1963,13 @@ function startBulkMeetbonFetch(){
       if(match)allTickets.push(match.ticketId);
     });
     allTickets=allTickets.filter(function(t,i){return allTickets.indexOf(t)===i;});
+    // Provincie-info uit al eerder opgehaalde (en dus al gecachete) meetbonnen direct
+    // toepassen — zonder dit ging die info elke sessie verloren, want enrichProvince...()
+    // werd voorheen alleen aangeroepen als bijwerking van een ECHTE (netwerk-)fetch.
+    allTickets.forEach(function(t){
+      if(S.meetbonCache[t]&&S.meetbonCache[t].adres)enrichProvinceFromMeetbonSilent(t,S.meetbonCache[t].adres);
+    });
+    if(_provinceDirty)flushProvinceRebuild();
     var todo=allTickets.filter(function(t){return isValidTicketId(t)&&!S.meetbonCache[t];});
     if(!todo.length){var pg=document.getElementById('pg_pi');if(pg&&pg.classList.contains('active'))renderProductInsights();return;}
     runBulkFetchQueue(todo);
