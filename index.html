@@ -982,9 +982,35 @@ function buildCorePages(D){
 // Koppelt op ordernummer (ID === meetservice-ordernummer) aan S.data.rows, zodat we de
 // ECHTE besteldatum kennen i.p.v. de nabel-datum (dtB) — die volgt een vaste
 // woensdag-belcadans en zegt dus niets over hoe snel iemand na de meting zelf bestelt.
-var ORDERS_LS='rd_orders_v1';
-function loadOrdersLS(){try{var s=localStorage.getItem(ORDERS_LS);var p=s?JSON.parse(s):null;return(p&&p.orders)?p:{orders:[],savedAt:null};}catch(e){return{orders:[],savedAt:null};}}
-function saveOrdersLS(obj){try{localStorage.setItem(ORDERS_LS,JSON.stringify(obj));}catch(e){}}
+var ORDERS_DB='rd_orders_db',ORDERS_STORE='kv',ORDERS_KEY='orders_v1';
+function ordersDB(){
+  return new Promise(function(res,rej){
+    var req=indexedDB.open(ORDERS_DB,1);
+    req.onupgradeneeded=function(){req.result.createObjectStore(ORDERS_STORE);};
+    req.onsuccess=function(){res(req.result);};
+    req.onerror=function(){rej(req.error);};
+  });
+}
+function loadOrdersLS(){
+  return ordersDB().then(function(db){
+    return new Promise(function(res){
+      var tx=db.transaction(ORDERS_STORE,'readonly');
+      var rq=tx.objectStore(ORDERS_STORE).get(ORDERS_KEY);
+      rq.onsuccess=function(){res(rq.result&&rq.result.orders?rq.result:{orders:[],savedAt:null});};
+      rq.onerror=function(){res({orders:[],savedAt:null});};
+    });
+  }).catch(function(){return{orders:[],savedAt:null};});
+}
+function saveOrdersLS(obj){
+  return ordersDB().then(function(db){
+    return new Promise(function(res,rej){
+      var tx=db.transaction(ORDERS_STORE,'readwrite');
+      tx.objectStore(ORDERS_STORE).put(obj,ORDERS_KEY);
+      tx.oncomplete=function(){res();};
+      tx.onerror=function(){rej(tx.error);};
+    });
+  });
+}
 function detectOrderCols(keys){
   var m={};
   var p={id:/^id$/i,dt:/purchase date/i,status:/^status$/i,naam:/customer name/i,email:/customer email/i,totaal:/grand total.*base/i};
@@ -1014,11 +1040,13 @@ function handleOrderUpload(files){
   if(!fs.length)return;
   Promise.all(fs.map(parseOrderFile)).then(function(lists){
     var incoming=[].concat.apply([],lists);
-    var existing=loadOrdersLS();
-    var byId={};
-    existing.orders.forEach(function(o){byId[o.id]=o;});
-    incoming.forEach(function(o){byId[o.id]=o;});
-    saveOrdersLS({orders:Object.values(byId),savedAt:new Date().toISOString()});
+    return loadOrdersLS().then(function(existing){
+      var byId={};
+      existing.orders.forEach(function(o){byId[o.id]=o;});
+      incoming.forEach(function(o){byId[o.id]=o;});
+      return saveOrdersLS({orders:Object.values(byId),savedAt:new Date().toISOString()});
+    });
+  }).then(function(){
     renderOrdersPage();
   }).catch(function(e){
     if(err){err.textContent='Fout bij inlezen: '+e.message;err.style.display='block';}
@@ -1032,8 +1060,7 @@ function orderDropzoneHTML(){
     '<input type="file" accept=".xml,.xlsx,.xls" multiple onchange="handleOrderUpload(Array.from(this.files))">'+
     '</div><div class="uperr" id="ordErr" style="display:none;max-width:420px"></div>';
 }
-function computeOrderJoin(){
-  var st=loadOrdersLS();
+function computeOrderJoin(st){
   var orders=st.orders||[];
   var byOrdr={};
   (S.data?S.data.rows:[]).forEach(function(r){if(r.ordr&&!byOrdr[r.ordr])byOrdr[r.ordr]=r;});
@@ -1053,14 +1080,14 @@ function computeOrderJoin(){
 function renderOrdersPage(){
   var pg=document.getElementById('pg_ord');
   if(!pg)return;
-  var st=loadOrdersLS();
+  loadOrdersLS().then(function(st){
   if(!(st.orders||[]).length){
     pg.innerHTML='<div class="sec">Besteldata</div>'+
       '<div class="ibox ibl"><div class="it">&#8505;&#65039; Wat is dit?</div><p>Upload hier de order-export (Magento/Channable &quot;sales_order_grid&quot;, XML of XLSX) met alle geplaatste bestellingen en hun echte besteldatum. We koppelen dit op ordernummer aan de meetservices, zodat we kunnen zien hoe lang het na een meting daadwerkelijk duurt voordat iemand bestelt &mdash; i.p.v. de nabel-datum, die een vaste woensdag-belcadans volgt en dus geen beeld geeft van de klant zijn eigen bestelgedrag.</p></div>'+
       orderDropzoneHTML();
     return;
   }
-  var j=computeOrderJoin();
+  var j=computeOrderJoin(st);
   var days=j.matched.map(function(m){return m.days;}).filter(function(d){return d>=0&&d<365;});
   var gem=days.length?r1(days.reduce(function(a,b){return a+b;},0)/days.length):0;
   var buckets=[[0,7],[8,14],[15,21],[22,28],[29,60],[61,99999]];
@@ -1085,6 +1112,7 @@ function renderOrdersPage(){
     orderDropzoneHTML();
   mkChart('cOrdDays',{type:'bar',data:{labels:bLbl,datasets:[{data:bCount,backgroundColor:'#F59901',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'#f0f0f0'}}}}});
   mkChart('cOrdWd',{type:'bar',data:{labels:WD_LBL,datasets:[{data:wd,backgroundColor:'#F59901',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'#f0f0f0'}}}}});
+  });
 }
 function buildStaticPages(D){
   ['fd','pi','ord','dl'].forEach(function(id){
