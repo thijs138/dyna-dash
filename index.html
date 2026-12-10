@@ -2430,9 +2430,20 @@ sb.auth.getSession().then(function(res){
   else showLoginScreen();
 });
 sb.auth.onAuthStateChange(function(event){
+  // Tijdelijke console-log om de precieze oorzaak van de "willekeurig uitgelogd/
+  // foutmelding"-klachten te kunnen achterhalen de volgende keer dat het gebeurt
+  // (open dan de devtools-console en stuur een screenshot van wat hier verschijnt).
+  console.log('[auth] '+event,new Date().toISOString());
   if(event==='SIGNED_OUT')showLoginScreen();
   else if(event==='PASSWORD_RECOVERY')showResetScreen();
   else if(event==='SIGNED_IN'&&_isInviteOrRecovery)showResetScreen();
+});
+// Vangnet: als het tabblad lang op de achtergrond staat (dichte laptop, ander tabblad),
+// kan de automatische token-refresh van Supabase vertraagd worden door de browser (die
+// timers in achtergrond-tabs afremt) — bij het weer zichtbaar worden van het tabblad
+// expliciet de sessie opnieuw opvragen, dat ververst 'm alsnog als dat nodig is.
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='visible')sb.auth.getSession();
 });
 </script>
 </body>
