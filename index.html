@@ -1699,6 +1699,16 @@ function toggleFdSort(){
 }
 // ── gedeelde fetch (gebruikt door losse "Bekijk meetbon" en de bulk-ophaal) ──
 function isValidTicketId(t){return /^\d+$/.test(String(t==null?'':t).trim());}
+var MEETBON_MAX_ATTACHMENT_BYTES=20*1024*1024;
+var MEETBON_PARSE_TIMEOUT_MS=15000;
+// pdf.js kan op een corrupt/afwijkend PDF soms (bijna) blijven hangen i.p.v. netjes te falen —
+// na de timeout gaan we gewoon verder met de volgende ticket i.p.v. het tabblad te laten vastlopen.
+function parseMeetbonWithTimeout(buf){
+  return Promise.race([
+    parseMeetbon(buf),
+    new Promise(function(_,reject){setTimeout(function(){reject(new Error('PARSE_TIMEOUT'));},MEETBON_PARSE_TIMEOUT_MS);})
+  ]);
+}
 function fetchMeetbonForTicket(ticketId){
   var key=getFdKey();
   if(!key)return Promise.reject(new Error('Geen Freshdesk API-key ingesteld'));
@@ -1718,6 +1728,11 @@ function fetchMeetbonForTicket(ticketId){
       var atts=info.attachments||[];
       var att=atts.find(function(a){return /_intern/i.test(a.name||'');})||atts[0];
       if(!att)throw new Error('Geen meetbon-bijlage gevonden voor dit ticket.');
+      // Veiligheidsklep: een abnormaal grote of corrupte bijlage kan pdf.js laten vastlopen/
+      // doorslaan in geheugengebruik en zo het hele tabblad laten crashen (Foutcode 5) — zo'n
+      // bijlage overslaan is beter dan de hele sessie verliezen. Een normale meetbon is hooguit
+      // een paar MB.
+      if(att.size&&att.size>MEETBON_MAX_ATTACHMENT_BYTES)throw new Error('TOO_LARGE');
       return fetch(FD_PROXY_BASE+'/ticket/'+encodeURIComponent(ticketId)+'/attachment/'+encodeURIComponent(att.id),{headers:{Authorization:'Bearer '+key}})
         .then(function(r){
           if(r.status===429)throw new Error('429');
@@ -1725,7 +1740,10 @@ function fetchMeetbonForTicket(ticketId){
           if(!r.ok)throw new Error('HTTP '+r.status+' bij downloaden PDF');
           return r.arrayBuffer();
         })
-        .then(function(buf){return parseMeetbon(buf);})
+        .then(function(buf){
+          if(buf.byteLength>MEETBON_MAX_ATTACHMENT_BYTES)throw new Error('TOO_LARGE');
+          return parseMeetbonWithTimeout(buf);
+        })
         .then(function(parsed){
           parsed.ticketId=ticketId;parsed.fileName=att.name;
           return parsed;
@@ -1736,6 +1754,8 @@ function friendlyFetchError(msg){
   if(msg==='INVALID_TICKET')return'Geen geldig ticketnummer voor deze rij.';
   if(msg==='404')return'Ticket niet gevonden in Freshdesk (mogelijk verwijderd).';
   if(msg==='429')return'Freshdesk/de proxy geeft aan dat er te veel verzoeken zijn gedaan (HTTP 429). Probeer het zo weer.';
+  if(msg==='TOO_LARGE')return'Bijlage is ongebruikelijk groot, overgeslagen om het tabblad te beschermen.';
+  if(msg==='PARSE_TIMEOUT')return'Meetbon kon niet binnen de tijd verwerkt worden, overgeslagen.';
   return msg;
 }
 // Bewust in localStorage (niet sessionStorage): de opgehaalde meetbon-data blijft zo
@@ -1972,7 +1992,7 @@ var BULK_CONCURRENCY=2;
 // alleen herladen als het geheugen (via performance.memory, Chrome-only) daadwerkelijk
 // hoog oploopt. Zonder performance.memory (andere browser) een ruime vaste vangnet-grens
 // als fallback, i.p.v. de vroegere 80/300 die puur op aantal tickets reloadde.
-var BULK_MEMORY_LIMIT_RATIO=0.75;
+var BULK_MEMORY_LIMIT_RATIO=0.6;
 var BULK_RELOAD_FALLBACK_EVERY=1000;
 function bulkShouldReload(){
   if(performance&&performance.memory&&performance.memory.jsHeapSizeLimit){
@@ -2066,7 +2086,7 @@ function runBulkFetchQueue(todo){
           // is) is vermoedelijk tijdelijk: met oplopende backoff (5s, 10s, 20s, ... max
           // 60s) tot MAX_RETRIES keer opnieuw proberen i.p.v. meteen op te geven.
           var msg=(err&&err.message)||'onbekend';
-          var permanent=(msg==='404'||msg==='INVALID_TICKET');
+          var permanent=(msg==='404'||msg==='INVALID_TICKET'||msg==='TOO_LARGE'||msg==='PARSE_TIMEOUT');
           if(!permanent){
             var n=(retryCount[ticketId]||0)+1;
             retryCount[ticketId]=n;
