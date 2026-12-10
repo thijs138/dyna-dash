@@ -1153,9 +1153,11 @@ function buildStaticPages(D){
       '<div class="sec">Meetbonnen &mdash; '+fdM.join(' &amp; ')+'</div>'+
       '<div class="ibox ibl"><div class="it">&#8505;&#65039; Freshdesk meetbon-koppeling (read-only)</div><p>Zoekt per order (op <strong>Meetservice ordernummer</strong>) het bijbehorende meetoverzicht-ticket op via een eenmalige, gecachete ticket-index, en haalt daarna de interne meetbon (PDF) op en leest de tekst uit. Volgt de gekozen periode bovenin. Vereist een API-key &mdash; zie &#9881;&#65039; Instellingen.</p></div>'+
       '<div id="fdIndexBanner"></div>'+
+      '<div id="fdMissingBox"></div>'+
       '<div class="scr"><table><thead><tr><th>Klant</th><th>Order</th><th>Adviseur</th><th>Bedrag</th><th class="sortable" onclick="toggleFdSort()" title="Sorteer op datum">Datum meting <span id="fdSortIcon">&#8597;</span></th><th>Maand</th><th>Meetbon</th></tr></thead><tbody id="fdTbody"></tbody></table></div>'
     );
     renderFdTable();
+    renderMissingMeetbons();
     ensureMeetbonIndex().then(renderFdTable).catch(renderFdTable);
     addPage('pi',
       '<div class="sec">Productinzichten &mdash; '+fdM.join(' &amp; ')+'</div>'+
@@ -1697,6 +1699,28 @@ function toggleFdSort(){
   FD_SORT.dir=FD_SORT.dir===1?-1:1;
   renderFdTable();
 }
+function renderMissingMeetbons(){
+  var box=document.getElementById('fdMissingBox');
+  if(!box)return;
+  var list=Object.values(_missingMeetbons).sort(function(a,b){return (a.ordr||'').localeCompare(b.ordr||'');});
+  if(!list.length){box.innerHTML='';return;}
+  var rows=list.map(function(m){
+    return '<tr><td>'+escapeHtml(m.ordr)+'</td><td>'+escapeHtml(m.klant||'—')+'</td><td>'+escapeHtml(m.adv||'—')+'</td><td>'+escapeHtml(m.maand||'—')+'</td><td>'+escapeHtml(m.reden||'—')+'</td></tr>';
+  }).join('');
+  box.innerHTML='<div class="ibox iwarn" style="margin-bottom:12px"><div class="it">&#9888;&#65039; '+list.length+' order(s) zonder meetbon</div>'+
+    '<p>Deze orders leverden geen bruikbare meetbon op (automatisch opgehaald of niet gevonden). Later handmatig toe te voegen.</p>'+
+    '<button class="mb" onclick="downloadMissingMeetbons()">&#11015;&#65039; Download als Excel</button></div>'+
+    '<div class="scr" style="margin-bottom:16px"><table><thead><tr><th>Order</th><th>Klant</th><th>Adviseur</th><th>Maand</th><th>Reden</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+function downloadMissingMeetbons(){
+  var list=Object.values(_missingMeetbons).sort(function(a,b){return (a.ordr||'').localeCompare(b.ordr||'');});
+  if(!list.length)return;
+  var data=list.map(function(m){return {Order:m.ordr,Klant:m.klant,Adviseur:m.adv,Maand:m.maand,Reden:m.reden};});
+  var ws=XLSX.utils.json_to_sheet(data);
+  var wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Orders zonder meetbon');
+  XLSX.writeFile(wb,'orders_zonder_meetbon.xlsx');
+}
 // ── gedeelde fetch (gebruikt door losse "Bekijk meetbon" en de bulk-ophaal) ──
 function isValidTicketId(t){return /^\d+$/.test(String(t==null?'':t).trim());}
 var MEETBON_MAX_ATTACHMENT_BYTES=20*1024*1024;
@@ -1782,6 +1806,21 @@ function saveMeetbonCacheLS(){
     }
     localStorage.setItem(fdCacheLSKey(),JSON.stringify(S.meetbonCache||{}));
   }catch(e){}
+}
+// Bijhouden welke orders geen (bruikbare) meetbon opleverden — zodat die later handmatig
+// toegevoegd kunnen worden i.p.v. onopgemerkt te blijven. Gesleuteld op ordernummer, blijft
+// bewaard in localStorage zodat de lijst niet verloren gaat bij herladen/opnieuw ophalen.
+var MISSING_MEETBON_LS='rd_missing_meetbons_v1';
+function loadMissingMeetbons(){try{var s=localStorage.getItem(MISSING_MEETBON_LS);return s?JSON.parse(s):{};}catch(e){return{};}}
+var _missingMeetbons=loadMissingMeetbons();
+function saveMissingMeetbonsLS(){try{localStorage.setItem(MISSING_MEETBON_LS,JSON.stringify(_missingMeetbons));}catch(e){}}
+function recordMissingMeetbon(ordr,info){
+  if(!ordr)return;
+  _missingMeetbons[ordr]={ordr:ordr,klant:(info&&info.klant)||'',adv:(info&&info.adv)||'',maand:(info&&info.maand)||'',reden:(info&&info.reden)||'Onbekend',ts:Date.now()};
+  saveMissingMeetbonsLS();
+}
+function clearMissingMeetbon(ordr){
+  if(ordr&&_missingMeetbons[ordr]){delete _missingMeetbons[ordr];saveMissingMeetbonsLS();}
 }
 function ensureMeetbonCache(){if(!S.meetbonCache)S.meetbonCache=loadMeetbonCacheLS();return S.meetbonCache;}
 function cacheMeetbon(ticketId,parsed){
@@ -2002,6 +2041,7 @@ function bulkShouldReload(){
 }
 var _bulkFetchSessionCount=0;
 var _bulkFetchState={running:false,done:0,total:0,errors:0,errorTypes:{}};
+var _fdTicketMeta={};
 function fmtErrorBreakdown(){
   if(!_bulkFetchState.errors)return'';
   var parts=Object.entries(_bulkFetchState.errorTypes||{}).sort(function(a,b){return b[1]-a[1];})
@@ -2014,11 +2054,21 @@ function startBulkMeetbonFetch(){
   ensureMeetbonCache();
   ensureMeetbonIndex().then(function(){
     var allTickets=[];
+    _fdTicketMeta={};
     (window._fdRows||[]).forEach(function(r){
+      if(!r.ordr)return;
       // "offerte"-tickets hebben geen "_intern"-bijlage, maar de klant-mail-bijlage bevat
       // dezelfde meetbon-data en is dus ook bruikbaar voor de automatische ophaal.
       var match=lookupMeetbonTicket(r.ordr);
-      if(match)allTickets.push(match.ticketId);
+      var info={ordr:r.ordr,klant:r.klant,adv:r.adv,maand:r.maand};
+      if(match){
+        allTickets.push(match.ticketId);
+        _fdTicketMeta[match.ticketId]=info;
+      }else{
+        // Geen ticket in de index gevonden voor dit ordernummer — nooit in de wachtrij gekomen,
+        // dus hier (en niet pas bij een fetch-fout) als "geen meetbon" vastleggen.
+        recordMissingMeetbon(r.ordr,{klant:r.klant,adv:r.adv,maand:r.maand,reden:'Geen ticket gevonden'});
+      }
     });
     allTickets=allTickets.filter(function(t,i){return allTickets.indexOf(t)===i;});
     // Eenmalige migratie: meetbonnen die al gecached zijn maar geen adres opleverden,
@@ -2052,7 +2102,10 @@ function runBulkFetchQueue(todo){
   var idx=0,activeWorkers=0;
   var retryCount={};
   var MAX_RETRIES=5;
-  function renderIfActive(){var pg=document.getElementById('pg_pi');if(pg&&pg.classList.contains('active'))updatePiProgress();}
+  function renderIfActive(){
+    var pg=document.getElementById('pg_pi');if(pg&&pg.classList.contains('active'))updatePiProgress();
+    var pgFd=document.getElementById('pg_fd');if(pgFd&&pgFd.classList.contains('active'))renderMissingMeetbons();
+  }
   function next(){
     if(idx>=todo.length){
       activeWorkers--;
@@ -2076,6 +2129,8 @@ function runBulkFetchQueue(todo){
           cacheMeetbonSilent(ticketId,parsed);
           scheduleProvinceRebuild();
           _bulkFetchSessionCount++;
+          var meta=_fdTicketMeta[ticketId];
+          if(meta)clearMissingMeetbon(meta.ordr);
           return true; // definitief klaar
         })
         .catch(function(err){
@@ -2098,6 +2153,10 @@ function runBulkFetchQueue(todo){
           }
           _bulkFetchState.errors++;
           _bulkFetchState.errorTypes[msg]=(_bulkFetchState.errorTypes[msg]||0)+1;
+          if(permanent){
+            var meta2=_fdTicketMeta[ticketId];
+            if(meta2)recordMissingMeetbon(meta2.ordr,{klant:meta2.klant,adv:meta2.adv,maand:meta2.maand,reden:friendlyFetchError(msg)});
+          }
           return true; // definitief mislukt (of max. retries bereikt)
         })
         .then(function(isFinal){
