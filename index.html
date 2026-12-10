@@ -900,7 +900,11 @@ function buildCorePages(D){
   // ── ADVISEURS ──────────────────────────────────────────────────────────
   // trend-alert: adviseur die 2+ volledige maanden op rij een dalende conversie heeft
   // (lopende/laatste maand telt niet mee, zie Mdone — die is nog niet "af").
+  // Quinten werkt niet meer bij ons (sinds dec. 2026) — een dalende-trend-waarschuwing
+  // voor iemand die al weg is heeft geen nut, dus die sluiten we hier expliciet uit.
+  var TREND_ALERT_EXCL=['quinten'];
   var declining=AN.filter(function(a){
+    if(TREND_ALERT_EXCL.indexOf(a.toLowerCase())>-1)return false;
     var vals=Mdone.filter(function(m){return AD[a][m];}).map(function(m){return AD[a][m].conv;});
     if(vals.length<3)return false;
     for(var i=0;i<=vals.length-3;i++){if(vals[i]>vals[i+1]&&vals[i+1]>vals[i+2])return true;}
