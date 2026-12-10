@@ -1786,6 +1786,42 @@ function friendlyFetchError(msg){
 // bewaard tussen sessies/herladen, zodat een volgend bezoek alleen de ontbrekende
 // (nieuwe) meetbonnen hoeft op te halen i.p.v. steeds alles opnieuw.
 function fdCacheLSKey(){return 'rd_meetbon_cache_v1';}
+// localStorage heeft maar een paar MB ruimte per site — met duizenden meetbonnen
+// (elk met de volle PDF-tekst) liep dat na ~800 stuks al vol. JSON.stringify+setItem
+// gooide dan een QuotaExceededError die stil werd opgeslikt door de catch hieronder,
+// waardoor alles voorbij die grens wél werd opgehaald maar nooit echt bewaard bleef —
+// vandaar dat de cache nooit leek te groeien. IndexedDB heeft een veel ruimere limiet
+// (honderden MB), dus de cache verhuist daar nu naartoe; de oude localStorage-data
+// wordt eenmalig overgenomen zodat niets verloren gaat.
+var MEETBON_DB='rd_meetbon_db',MEETBON_STORE='kv',MEETBON_KEY='cache_v1';
+function meetbonDB(){
+  return new Promise(function(res,rej){
+    var req=indexedDB.open(MEETBON_DB,1);
+    req.onupgradeneeded=function(){req.result.createObjectStore(MEETBON_STORE);};
+    req.onsuccess=function(){res(req.result);};
+    req.onerror=function(){rej(req.error);};
+  });
+}
+function loadMeetbonCacheDB(){
+  return meetbonDB().then(function(db){
+    return new Promise(function(res){
+      var tx=db.transaction(MEETBON_STORE,'readonly');
+      var rq=tx.objectStore(MEETBON_STORE).get(MEETBON_KEY);
+      rq.onsuccess=function(){res(rq.result||null);};
+      rq.onerror=function(){res(null);};
+    });
+  }).catch(function(){return null;});
+}
+function saveMeetbonCacheDB(obj){
+  return meetbonDB().then(function(db){
+    return new Promise(function(res,rej){
+      var tx=db.transaction(MEETBON_STORE,'readwrite');
+      tx.objectStore(MEETBON_STORE).put(obj,MEETBON_KEY);
+      tx.oncomplete=function(){res();};
+      tx.onerror=function(){rej(tx.error);};
+    });
+  }).catch(function(){});
+}
 function loadMeetbonCacheLS(){try{var s=localStorage.getItem(fdCacheLSKey());return s?JSON.parse(s):{};}catch(e){return{};}}
 // Ruimt alleen tickets op die niet (meer) in de globale ticket-index voorkomen (dus
 // echt ongeldig/verwijderd zijn) — NIET tickets die simpelweg buiten de op dit moment
@@ -1799,13 +1835,11 @@ function currentValidTicketIds(){
   return set;
 }
 function saveMeetbonCacheLS(){
-  try{
-    var valid=currentValidTicketIds();
-    if(valid&&S.meetbonCache){
-      Object.keys(S.meetbonCache).forEach(function(t){if(!valid[t])delete S.meetbonCache[t];});
-    }
-    localStorage.setItem(fdCacheLSKey(),JSON.stringify(S.meetbonCache||{}));
-  }catch(e){}
+  var valid=currentValidTicketIds();
+  if(valid&&S.meetbonCache){
+    Object.keys(S.meetbonCache).forEach(function(t){if(!valid[t])delete S.meetbonCache[t];});
+  }
+  saveMeetbonCacheDB(S.meetbonCache||{});
 }
 // Bijhouden welke orders geen (bruikbare) meetbon opleverden — zodat die later handmatig
 // toegevoegd kunnen worden i.p.v. onopgemerkt te blijven. Gesleuteld op ordernummer, blijft
@@ -1822,7 +1856,43 @@ function recordMissingMeetbon(ordr,info){
 function clearMissingMeetbon(ordr){
   if(ordr&&_missingMeetbons[ordr]){delete _missingMeetbons[ordr];saveMissingMeetbonsLS();}
 }
-function ensureMeetbonCache(){if(!S.meetbonCache)S.meetbonCache=loadMeetbonCacheLS();return S.meetbonCache;}
+// Synchrone toegang (bestaande aanroeppunten verwachten direct een object terug) — begint
+// leeg totdat de asynchrone IndexedDB-load (hieronder) is afgerond en vult zichzelf dan bij.
+function ensureMeetbonCache(){
+  if(!S.meetbonCache)S.meetbonCache={};
+  ensureMeetbonCacheReady();
+  return S.meetbonCache;
+}
+var _meetbonCacheReady=null;
+function ensureMeetbonCacheReady(){
+  if(_meetbonCacheReady)return _meetbonCacheReady;
+  _meetbonCacheReady=loadMeetbonCacheDB().then(function(dbData){
+    if(dbData){
+      Object.assign(S.meetbonCache,dbData);
+      return;
+    }
+    // Eenmalige migratie: nog geen IndexedDB-data, maar wel oude (mogelijk afgekapte,
+    // door de quota) localStorage-cache — die overnemen en daarna opruimen i.p.v.
+    // onnodig dubbel te bewaren.
+    var legacy=loadMeetbonCacheLS();
+    if(legacy&&Object.keys(legacy).length){
+      Object.assign(S.meetbonCache,legacy);
+      try{localStorage.removeItem(fdCacheLSKey());}catch(e){}
+      return saveMeetbonCacheDB(S.meetbonCache);
+    }
+  }).then(function(){
+    // De cache kan ondertussen al (deels, leeg) gebruikt zijn om tabbladen te renderen —
+    // nu alsnog verversen met de net geladen/gemigreerde data.
+    ['pg_fd','pg_pi'].forEach(function(id){
+      var pg=document.getElementById(id);
+      if(pg&&pg.classList.contains('active')){
+        if(id==='pg_fd'){renderFdTable();renderMissingMeetbons();}
+        else{renderProductInsights();}
+      }
+    });
+  });
+  return _meetbonCacheReady;
+}
 function cacheMeetbon(ticketId,parsed){
   ensureMeetbonCache();
   S.meetbonCache[ticketId]=parsed;
@@ -2058,8 +2128,10 @@ function fmtErrorBreakdown(){
 function startBulkMeetbonFetch(){
   if(_bulkFetchState.running)return;
   if(!getFdKey())return;
-  ensureMeetbonCache();
-  ensureMeetbonIndex().then(function(){
+  // Wachten tot de cache echt geladen is (IndexedDB, evt. eenmalige migratie) voordat
+  // bepaald wordt wat nog ontbreekt — anders denkt een nieuwe paginalaad dat alles nog
+  // moet worden opgehaald, terwijl het grootste deel allang bewaard was.
+  Promise.all([ensureMeetbonCacheReady(),ensureMeetbonIndex()]).then(function(){
     var allTickets=[];
     _fdTicketMeta={};
     (window._fdRows||[]).forEach(function(r){
