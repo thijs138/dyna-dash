@@ -1725,6 +1725,22 @@ function downloadMissingMeetbons(){
 function isValidTicketId(t){return /^\d+$/.test(String(t==null?'':t).trim());}
 var MEETBON_MAX_ATTACHMENT_BYTES=20*1024*1024;
 var MEETBON_PARSE_TIMEOUT_MS=15000;
+var MEETBON_FETCH_TIMEOUT_MS=25000;
+// Een fetch naar de proxy kan (bv. bij een trage/overbelaste Worker) soms voor onbepaalde
+// tijd "pending" blijven staan zonder ooit te resolven of te falen. Zonder time-out hier
+// bezet zo'n hangend verzoek voor altijd een van de paar gelijktijdige wachtrij-slots,
+// waardoor de hele bulk-ophaal lijkt te lopen (running:true) maar in werkelijkheid muurvast
+// zit — dit was de verklaring voor een grote, groeiende kloof tussen "x van y opgehaald" en
+// wat er daadwerkelijk in de cache terechtkwam.
+function fetchWithTimeout(url,opts){
+  var ctrl=new AbortController();
+  var timer=setTimeout(function(){ctrl.abort();},MEETBON_FETCH_TIMEOUT_MS);
+  opts=Object.assign({},opts,{signal:ctrl.signal});
+  return fetch(url,opts).catch(function(err){
+    if(err&&err.name==='AbortError')throw new Error('FETCH_TIMEOUT');
+    throw err;
+  }).then(function(r){clearTimeout(timer);return r;},function(err){clearTimeout(timer);throw err;});
+}
 // pdf.js kan op een corrupt/afwijkend PDF soms (bijna) blijven hangen i.p.v. netjes te falen —
 // na de timeout gaan we gewoon verder met de volgende ticket i.p.v. het tabblad te laten vastlopen.
 function parseMeetbonWithTimeout(buf){
@@ -1737,7 +1753,7 @@ function fetchMeetbonForTicket(ticketId){
   var key=getFdKey();
   if(!key)return Promise.reject(new Error('Geen Freshdesk API-key ingesteld'));
   if(!isValidTicketId(ticketId))return Promise.reject(new Error('INVALID_TICKET'));
-  return fetch(FD_PROXY_BASE+'/ticket/'+encodeURIComponent(ticketId)+'/meetbon',{headers:{Authorization:'Bearer '+key}})
+  return fetchWithTimeout(FD_PROXY_BASE+'/ticket/'+encodeURIComponent(ticketId)+'/meetbon',{headers:{Authorization:'Bearer '+key}})
     .then(function(r){
       if(r.status===429)throw new Error('429');
       if(r.status===404)throw new Error('404');
@@ -1757,7 +1773,7 @@ function fetchMeetbonForTicket(ticketId){
       // bijlage overslaan is beter dan de hele sessie verliezen. Een normale meetbon is hooguit
       // een paar MB.
       if(att.size&&att.size>MEETBON_MAX_ATTACHMENT_BYTES)throw new Error('TOO_LARGE');
-      return fetch(FD_PROXY_BASE+'/ticket/'+encodeURIComponent(ticketId)+'/attachment/'+encodeURIComponent(att.id),{headers:{Authorization:'Bearer '+key}})
+      return fetchWithTimeout(FD_PROXY_BASE+'/ticket/'+encodeURIComponent(ticketId)+'/attachment/'+encodeURIComponent(att.id),{headers:{Authorization:'Bearer '+key}})
         .then(function(r){
           if(r.status===429)throw new Error('429');
           if(r.status===404)throw new Error('404');
@@ -1780,6 +1796,7 @@ function friendlyFetchError(msg){
   if(msg==='429')return'Freshdesk/de proxy geeft aan dat er te veel verzoeken zijn gedaan (HTTP 429). Probeer het zo weer.';
   if(msg==='TOO_LARGE')return'Bijlage is ongebruikelijk groot, overgeslagen om het tabblad te beschermen.';
   if(msg==='PARSE_TIMEOUT')return'Meetbon kon niet binnen de tijd verwerkt worden, overgeslagen.';
+  if(msg==='FETCH_TIMEOUT')return'Proxy reageerde niet binnen de tijd, opnieuw geprobeerd.';
   return msg;
 }
 // Bewust in localStorage (niet sessionStorage): de opgehaalde meetbon-data blijft zo
