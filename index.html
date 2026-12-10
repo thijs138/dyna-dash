@@ -2042,6 +2042,13 @@ function bulkShouldReload(){
 var _bulkFetchSessionCount=0;
 var _bulkFetchState={running:false,done:0,total:0,errors:0,errorTypes:{}};
 var _fdTicketMeta={};
+// De per-ticket check (hieronder, na elke fetch+parse) laat een gat vallen zodra één
+// enkele fetch/parse lang duurt (grote PDF, trage parse) — een piek middenin die ene
+// ticket wordt dan pas ná afloop gezien, mogelijk te laat. Deze onafhankelijke,
+// vaste-interval check (los van het ticket-ritme) vangt zo'n piek sneller op.
+setInterval(function(){
+  if(_bulkFetchState.running&&bulkShouldReload()){flushCacheSave();location.reload();}
+},5000);
 function fmtErrorBreakdown(){
   if(!_bulkFetchState.errors)return'';
   var parts=Object.entries(_bulkFetchState.errorTypes||{}).sort(function(a,b){return b[1]-a[1];})
@@ -2199,8 +2206,12 @@ function scheduleProvinceRebuild(){
   if(_provinceRebuildTimer)return;
   _provinceRebuildTimer=setTimeout(function(){
     _provinceRebuildTimer=null;
+    // Een volledige dashboard-herbouw (alle grafieken opnieuw aanmaken) heeft weinig zin
+    // als het tabblad toch niet zichtbaar is — gewoon opnieuw proberen zodra het weer
+    // zichtbaar wordt, i.p.v. onnodig geheugen/CPU te verbruiken op de achtergrond.
+    if(document.visibilityState!=='visible'){scheduleProvinceRebuild();return;}
     if(_provinceDirty)flushProvinceRebuild();
-  },30000);
+  },90000);
 }
 function flushCacheSave(){
   if(_cacheSaveTimer){clearTimeout(_cacheSaveTimer);_cacheSaveTimer=null;}
