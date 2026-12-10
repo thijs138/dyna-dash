@@ -2400,11 +2400,18 @@ function parseAanvullend(fullText){
   return res;
 }
 function parseMeetbon(buf){
+  var _pdf=null;
   return pdfjsLib.getDocument({data:buf}).promise.then(function(pdf){
+    _pdf=pdf;
     var pagePromises=[];
     for(var i=1;i<=pdf.numPages;i++){pagePromises.push(pdf.getPage(i).then(pageTextLines));}
     return Promise.all(pagePromises);
   }).then(function(pagesLines){
+    // pdf.js laat zonder destroy() het documentobject (fonts/streams/caches) in de
+    // PDF-worker achter — bij duizenden PDF's na elkaar in één sessie loopt dát
+    // geheugen (dat NIET meetelt in performance.memory, want het zit in de worker,
+    // niet op de hoofdthread) ongemerkt vol tot het tabblad crasht.
+    if(_pdf){try{_pdf.destroy();}catch(e){}}
     var fullText=pagesLines.map(function(lines){return lines.join('\n');}).join('\n');
     var header=parseHeader(fullText);
     var idxs=[],re=/Product\s+(\d+)/g,m;
@@ -2416,6 +2423,9 @@ function parseMeetbon(buf){
     var aanvullend=parseAanvullend(fullText);
     var adres=parseAddress(pagesLines);
     return{header:header,producten:producten,aanvullend:aanvullend,adres:adres,raw:fullText};
+  }).catch(function(err){
+    if(_pdf){try{_pdf.destroy();}catch(e){}}
+    throw err;
   });
 }
 // Vangnet: als de pagina dicht/ververst wordt terwijl de gedebouncete cache-save nog
