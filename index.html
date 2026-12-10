@@ -1959,14 +1959,19 @@ function ensureMeetbonIndex(){
   return startMeetbonIndexBuild(indexSinceDate());
 }
 // ── bulk-ophalen op de achtergrond (batching + backoff, read-only) ──────
-var BULK_CONCURRENCY=4;
+// Bewust laag gehouden (i.p.v. zo snel mogelijk): minder gelijktijdige PDF-downloads/
+// -parses betekent een merkbaar soepeler tabblad tijdens een lange bulk-ophaal, ten
+// koste van de totale doorlooptijd — die trade-off is hier expliciet gewenst.
+var BULK_CONCURRENCY=2;
 // Bij een hele grote achterstand (bv. "Dit jaar" vanaf een lege cache, duizenden tickets)
 // kan het geheugengebruik van de tab na verloop van tijd zo hoog oplopen (elk ticket
 // houdt geparste PDF-data vast) dat de tabblad-renderer crasht ("Foutcode: 5" / OOM-kill
 // in Chrome). Daarom na elke BULK_RELOAD_EVERY nieuw opgehaalde tickets een eigen
 // herlaad forceren — dankzij de cache (localStorage) en de onthouden periode hervat de
-// ophaal daarna gewoon waar die gebleven was, met een vers (leeg) geheugen.
-var BULK_RELOAD_EVERY=150;
+// ophaal daarna gewoon waar die gebleven was, met een vers (leeg) geheugen. Lager gezet
+// (was 150) zodat het geheugen ook tussentijds minder opbouwt, niet alleen bij de crash-
+// grens.
+var BULK_RELOAD_EVERY=80;
 var _bulkFetchSessionCount=0;
 var _bulkFetchState={running:false,done:0,total:0,errors:0,errorTypes:{}};
 function fmtErrorBreakdown(){
@@ -2032,7 +2037,10 @@ function runBulkFetchQueue(todo){
       return;
     }
     var ticketId=todo[idx++];
-    var wait=Math.max(0,_fdBackoffUntil-Date.now());
+    // Bovenop eventuele backoff ook een kleine vaste pauze tussen elke start — spreidt de
+    // PDF-downloads/-parses uit i.p.v. ze in bursts te laten knallen, zodat het tabblad
+    // merkbaar soepeler blijft (ten koste van wat extra totale doorlooptijd, bewust).
+    var wait=Math.max(400,_fdBackoffUntil-Date.now());
     setTimeout(function(){
       fetchMeetbonForTicket(ticketId)
         .then(function(parsed){
