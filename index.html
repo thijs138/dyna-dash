@@ -1966,14 +1966,20 @@ var BULK_CONCURRENCY=2;
 // Bij een hele grote achterstand (bv. "Dit jaar" vanaf een lege cache, duizenden tickets)
 // kan het geheugengebruik van de tab na verloop van tijd zo hoog oplopen (elk ticket
 // houdt geparste PDF-data vast) dat de tabblad-renderer crasht ("Foutcode: 5" / OOM-kill
-// in Chrome). Daarom na elke BULK_RELOAD_EVERY nieuw opgehaalde tickets een eigen
-// herlaad forceren — dankzij de cache (localStorage) en de onthouden periode hervat de
-// ophaal daarna gewoon waar die gebleven was, met een vers (leeg) geheugen.
-// Was eerst 80, maar dat voelde (met BULK_CONCURRENCY nu al op 2 i.p.v. 4, dus van
-// zichzelf al tragere geheugengroei) als te opzichtig/storend — herlaadt zichtbaar te
-// vaak. Nu verhoogd; de concurrency- en stagger-verlaging hieronder dekken het
-// geheugenrisico al grotendeels, dit is alleen nog de vangnet-grens.
-var BULK_RELOAD_EVERY=300;
+// in Chrome). Een page-reload lost dat op, MAAR elke reload dwingt ook de Supabase-
+// inlogsessie om zichzelf opnieuw te verifiëren/verversen — te vaak herladen bleek de
+// gebruiker regelmatig uit te loggen. Daarom nu adaptief i.p.v. een vast aantal tickets:
+// alleen herladen als het geheugen (via performance.memory, Chrome-only) daadwerkelijk
+// hoog oploopt. Zonder performance.memory (andere browser) een ruime vaste vangnet-grens
+// als fallback, i.p.v. de vroegere 80/300 die puur op aantal tickets reloadde.
+var BULK_MEMORY_LIMIT_RATIO=0.75;
+var BULK_RELOAD_FALLBACK_EVERY=1000;
+function bulkShouldReload(){
+  if(performance&&performance.memory&&performance.memory.jsHeapSizeLimit){
+    return performance.memory.usedJSHeapSize/performance.memory.jsHeapSizeLimit>BULK_MEMORY_LIMIT_RATIO;
+  }
+  return _bulkFetchSessionCount>=BULK_RELOAD_FALLBACK_EVERY;
+}
 var _bulkFetchSessionCount=0;
 var _bulkFetchState={running:false,done:0,total:0,errors:0,errorTypes:{}};
 function fmtErrorBreakdown(){
@@ -2076,7 +2082,7 @@ function runBulkFetchQueue(todo){
         })
         .then(function(isFinal){
           if(isFinal)_bulkFetchState.done++;
-          if(_bulkFetchSessionCount>=BULK_RELOAD_EVERY){flushCacheSave();location.reload();return;}
+          if(bulkShouldReload()){flushCacheSave();location.reload();return;}
           renderIfActive();
           next();
         });
