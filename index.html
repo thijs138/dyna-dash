@@ -2142,9 +2142,17 @@ function fmtErrorBreakdown(){
     .map(function(e){return e[1]+'x '+e[0];});
   return ' ('+_bulkFetchState.errors+' mislukt/overgeslagen'+(parts.length?': '+parts.join(', '):'')+')';
 }
+// Los van _bulkFetchState.running (die pas ná deze asynchrone opstap gezet wordt) —
+// zonder deze synchrone vlag konden meerdere aanroepen vlak na elkaar (bv. een
+// dashboard-herbouw én het wisselen naar Productinzichten in dezelfde tick) allebei
+// langs de "is-ie al bezig"-check glippen en zo 2+ wachtrijen tegelijk opstarten, die
+// elkaars _bulkFetchState overschreven (vandaar "x van y" met x > y) en de dagelijkse
+// Cloudflare-KV-quota dubbel zo snel opsoupeerden als nodig was.
+var _bulkFetchStarting=false;
 function startBulkMeetbonFetch(){
-  if(_bulkFetchState.running)return;
+  if(_bulkFetchState.running||_bulkFetchStarting)return;
   if(!getFdKey())return;
+  _bulkFetchStarting=true;
   // Wachten tot de cache echt geladen is (IndexedDB, evt. eenmalige migratie) voordat
   // bepaald wordt wat nog ontbreekt — anders denkt een nieuwe paginalaad dat alles nog
   // moet worden opgehaald, terwijl het grootste deel allang bewaard was.
@@ -2186,9 +2194,11 @@ function startBulkMeetbonFetch(){
     });
     if(_provinceDirty)flushProvinceRebuild();
     var todo=allTickets.filter(function(t){return isValidTicketId(t)&&!S.meetbonCache[t];});
-    if(!todo.length){var pg=document.getElementById('pg_pi');if(pg&&pg.classList.contains('active'))renderProductInsights();return;}
+    if(!todo.length){_bulkFetchStarting=false;var pg=document.getElementById('pg_pi');if(pg&&pg.classList.contains('active'))renderProductInsights();return;}
     runBulkFetchQueue(todo);
+    _bulkFetchStarting=false;
   }).catch(function(err){
+    _bulkFetchStarting=false;
     var root=document.getElementById('piRoot');
     if(root&&document.getElementById('pg_pi')&&document.getElementById('pg_pi').classList.contains('active'))renderProductInsights();
   });
