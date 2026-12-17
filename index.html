@@ -1356,6 +1356,7 @@ function saveFdKey(){
 function fdTargetMonths(D){return(D&&D.months?D.months:[]).slice();}
 function closeMeetbon(){document.getElementById('meetbonModal').style.display='none';}
 function escapeHtml(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return c==='&'?'&amp;':c==='<'?'&lt;':'&gt;';});}
+function jsStr(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
 function showMeetbonModal(state,data){
   var ov=document.getElementById('meetbonModal'),h=document.getElementById('meetbonTitle'),body=document.getElementById('meetbonBody');
   ov.style.display='flex';
@@ -1688,7 +1689,10 @@ function renderFdTable(){
     var action;
     if(!_meetbonIndex&&_indexState.error)action='<span style="color:#bbb;font-size:11px" title="'+escapeHtml(_indexState.error)+'">Geen API-key ingesteld</span>';
     else if(!_meetbonIndex)action='<span style="color:#aaa;font-size:11px">index laden…</span>';
-    else if(!match)action='<span style="color:#bbb;font-size:11px">Nog geen meetbon gevonden</span>';
+    else if(!match){
+      var manual=getManualMeetbon(r.ordr);
+      action=manual?'<span class="pill" style="margin-right:6px">Handmatig</span><button class="mb" onclick="openManualMeetbon(\''+jsStr(r.ordr)+'\')">&#128196; Bekijk meetbon</button>':'<span style="color:#bbb;font-size:11px">Nog geen meetbon gevonden</span>';
+    }
     else action=(match.type==='offerte'?'<span class="pill po" style="margin-right:6px">Offerte</span>':'')+'<button class="mb" onclick="openMeetbon(\''+match.ticketId+'\')">&#128196; Bekijk meetbon</button>';
     return '<tr><td><strong>'+(r.klant||'—')+'</strong></td><td>'+(r.ordr||'—')+'</td><td>'+r.adv+'</td><td>'+(r.waarde?ef(r.waarde):'—')+'</td><td>'+(r.dtM||'—')+'</td><td>'+r.maand+'</td><td>'+action+'</td></tr>';
   }).join('')||'<tr><td colspan="7" style="color:#999">Geen rijen gevonden voor deze maanden.</td></tr>';
@@ -1699,18 +1703,28 @@ function toggleFdSort(){
   FD_SORT.dir=FD_SORT.dir===1?-1:1;
   renderFdTable();
 }
+function manualMeetbonDropzoneHTML(){
+  return '<div class="uc" style="max-width:420px;margin-top:4px" ondragover="event.preventDefault();this.classList.add(\'drag\')" ondragleave="this.classList.remove(\'drag\')" ondrop="event.preventDefault();this.classList.remove(\'drag\');handleManualMeetbonUpload(Array.from(event.dataTransfer.files));">'+
+    '<span class="uco">&#128196;</span>'+
+    '<div class="uct">Meetbon-PDF&#39;s handmatig toevoegen</div>'+
+    '<div class="ucs">Sleep hier meetbon-PDF&#39;s naartoe &mdash; de bestandsnaam moet het ordernummer bevatten (zoals <em>Meetoverzicht_ordernummer_300468882_intern.pdf</em> of <em>Order_300471635.pdf</em>). Gekoppelde orders verdwijnen automatisch uit de lijst hierboven.</div>'+
+    '<input type="file" accept=".pdf" multiple onchange="handleManualMeetbonUpload(Array.from(this.files))">'+
+    '</div><div class="uperr" id="manualMeetbonErr" style="display:none;max-width:420px"></div>'+
+    '<div id="manualMeetbonStatus" style="max-width:420px;font-size:12px;color:#777;margin-top:6px"></div>';
+}
 function renderMissingMeetbons(){
   var box=document.getElementById('fdMissingBox');
   if(!box)return;
   var list=Object.values(_missingMeetbons).sort(function(a,b){return (a.ordr||'').localeCompare(b.ordr||'');});
-  if(!list.length){box.innerHTML='';return;}
+  if(!list.length){box.innerHTML=manualMeetbonDropzoneHTML();return;}
   var rows=list.map(function(m){
     return '<tr><td>'+escapeHtml(m.ordr)+'</td><td>'+escapeHtml(m.klant||'—')+'</td><td>'+escapeHtml(m.adv||'—')+'</td><td>'+escapeHtml(m.maand||'—')+'</td><td>'+escapeHtml(m.reden||'—')+'</td></tr>';
   }).join('');
   box.innerHTML='<div class="ibox iwarn" style="margin-bottom:12px"><div class="it">&#9888;&#65039; '+list.length+' order(s) zonder meetbon</div>'+
     '<p>Deze orders leverden geen bruikbare meetbon op (automatisch opgehaald of niet gevonden). Later handmatig toe te voegen.</p>'+
     '<button class="mb" onclick="downloadMissingMeetbons()">&#11015;&#65039; Download als Excel</button></div>'+
-    '<div class="scr" style="margin-bottom:16px"><table><thead><tr><th>Order</th><th>Klant</th><th>Adviseur</th><th>Maand</th><th>Reden</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+    '<div class="scr" style="margin-bottom:16px"><table><thead><tr><th>Order</th><th>Klant</th><th>Adviseur</th><th>Maand</th><th>Reden</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    manualMeetbonDropzoneHTML();
 }
 function downloadMissingMeetbons(){
   var list=Object.values(_missingMeetbons).sort(function(a,b){return (a.ordr||'').localeCompare(b.ordr||'');});
@@ -1858,6 +1872,56 @@ function saveMeetbonCacheLS(){
   }
   saveMeetbonCacheDB(S.meetbonCache||{});
 }
+// ── handmatig geüploade meetbonnen (orders zonder bruikbaar Freshdesk-ticket) ──
+// Gesleuteld op (genormaliseerd) ordernummer i.p.v. ticketId, want deze orders hebben
+// per definitie geen (vindbaar) ticket — anders waren ze niet in _missingMeetbons beland.
+// Zelfde IndexedDB als de ticket-gebaseerde cache, maar onder een eigen sleutel.
+var MANUAL_MEETBON_KEY='manual_cache_v1';
+function loadManualMeetbonCacheDB(){
+  return meetbonDB().then(function(db){
+    return new Promise(function(res){
+      var tx=db.transaction(MEETBON_STORE,'readonly');
+      var rq=tx.objectStore(MEETBON_STORE).get(MANUAL_MEETBON_KEY);
+      rq.onsuccess=function(){res(rq.result||null);};
+      rq.onerror=function(){res(null);};
+    });
+  }).catch(function(){return null;});
+}
+function saveManualMeetbonCacheDB(obj){
+  return meetbonDB().then(function(db){
+    return new Promise(function(res,rej){
+      var tx=db.transaction(MEETBON_STORE,'readwrite');
+      tx.objectStore(MEETBON_STORE).put(obj,MANUAL_MEETBON_KEY);
+      tx.oncomplete=function(){res();};
+      tx.onerror=function(){rej(tx.error);};
+    });
+  }).catch(function(){});
+}
+var _manualMeetbonCacheReady=null;
+function ensureManualMeetbonCache(){
+  if(!S.manualMeetbonCache)S.manualMeetbonCache={};
+  ensureManualMeetbonCacheReady();
+  return S.manualMeetbonCache;
+}
+function ensureManualMeetbonCacheReady(){
+  if(_manualMeetbonCacheReady)return _manualMeetbonCacheReady;
+  _manualMeetbonCacheReady=loadManualMeetbonCacheDB().then(function(dbData){
+    if(dbData)Object.assign(S.manualMeetbonCache,dbData);
+  }).then(function(){
+    ['pg_fd','pg_pi'].forEach(function(id){
+      var pg=document.getElementById(id);
+      if(pg&&pg.classList.contains('active')){
+        if(id==='pg_fd'){renderFdTable();renderMissingMeetbons();}
+        else{renderProductInsights();}
+      }
+    });
+  });
+  return _manualMeetbonCacheReady;
+}
+function getManualMeetbon(ordr){
+  ensureManualMeetbonCache();
+  return (S.manualMeetbonCache||{})[normOrdr(ordr)]||null;
+}
 // Bijhouden welke orders geen (bruikbare) meetbon opleverden — zodat die later handmatig
 // toegevoegd kunnen worden i.p.v. onopgemerkt te blijven. Gesleuteld op ordernummer, blijft
 // bewaard in localStorage zodat de lijst niet verloren gaat bij herladen/opnieuw ophalen.
@@ -1872,6 +1936,62 @@ function recordMissingMeetbon(ordr,info){
 }
 function clearMissingMeetbon(ordr){
   if(ordr&&_missingMeetbons[ordr]){delete _missingMeetbons[ordr];saveMissingMeetbonsLS();}
+}
+// Handmatig geüploade meetbon-PDF's (voor orders waar de Freshdesk-koppeling niets
+// opleverde, bv. ticket is 404 of niet terug te vinden in de index): bestandsnaam moet
+// het ordernummer bevatten, de rest van de verwerking (pdf.js-parse, provincie-afleiding)
+// is identiek aan de automatische ophaal-weg, alleen gesleuteld op ordernummer i.p.v. ticketId.
+function extractOrdrFromFilename(name){
+  var m=/ordernummer_([A-Za-z0-9]+)_/i.exec(name)||/^Order[_ ]?([A-Za-z0-9]+)\.pdf$/i.exec(name);
+  return m?m[1]:null;
+}
+function handleManualMeetbonUpload(files){
+  var fs=(files||[]).filter(function(f){return /\.pdf$/i.test(f.name);});
+  var statusEl=document.getElementById('manualMeetbonStatus');
+  var errEl=document.getElementById('manualMeetbonErr');
+  if(errEl){errEl.style.display='none';errEl.textContent='';}
+  if(!fs.length)return;
+  ensureManualMeetbonCache();
+  if(statusEl)statusEl.textContent='Bezig met verwerken van '+fs.length+' bestand(en)…';
+  var results={ok:[],noOrdr:[],failed:[]};
+  Promise.all(fs.map(function(f){
+    var ordr=extractOrdrFromFilename(f.name);
+    if(!ordr){results.noOrdr.push(f.name);return null;}
+    return f.arrayBuffer().then(function(buf){
+      return parseMeetbonWithTimeout(buf).then(function(parsed){
+        parsed.ticketId='handmatig ('+ordr+')';
+        parsed.fileName=f.name;
+        parsed.manual=true;
+        parsed.ordr=ordr;
+        S.manualMeetbonCache[normOrdr(ordr)]=parsed;
+        Object.keys(_missingMeetbons).forEach(function(k){
+          if(normOrdr(k)===normOrdr(ordr))clearMissingMeetbon(k);
+        });
+        if(parsed.adres&&parsed.adres.pc4)enrichProvinceFromMeetbonByOrdrSilent(ordr,parsed.adres);
+        results.ok.push(ordr);
+      }).catch(function(err){
+        results.failed.push(f.name+' ('+((err&&err.message)||err)+')');
+      });
+    });
+  })).then(function(){
+    return saveManualMeetbonCacheDB(S.manualMeetbonCache);
+  }).then(function(){
+    flushProvinceRebuild();
+    renderMissingMeetbons();
+    renderFdTable();
+    var piPage=document.getElementById('pg_pi');
+    if(piPage&&piPage.classList.contains('active'))renderProductInsights();
+    var msg=results.ok.length+' meetbon(nen) verwerkt en gekoppeld.';
+    if(results.noOrdr.length)msg+=' '+results.noOrdr.length+' bestand(en) zonder herkenbaar ordernummer in de bestandsnaam.';
+    if(results.failed.length)msg+=' '+results.failed.length+' bestand(en) gaven een fout bij het verwerken.';
+    var statusEl2=document.getElementById('manualMeetbonStatus');
+    if(statusEl2)statusEl2.textContent=msg;
+    var errEl2=document.getElementById('manualMeetbonErr');
+    if((results.noOrdr.length||results.failed.length)&&errEl2){
+      errEl2.style.display='block';
+      errEl2.textContent=(results.noOrdr.length?'Geen ordernummer herkend in: '+results.noOrdr.join(', ')+'. ':'')+(results.failed.length?'Fouten: '+results.failed.join('; '):'');
+    }
+  });
 }
 // Synchrone toegang (bestaande aanroeppunten verwachten direct een object terug) — begint
 // leeg totdat de asynchrone IndexedDB-load (hieronder) is afgerond en vult zichzelf dan bij.
@@ -1936,6 +2056,12 @@ function openMeetbon(ticketId){
     })
     .catch(function(err){showMeetbonModal('error',friendlyFetchError(err.message));});
 }
+function openManualMeetbon(ordr){
+  var cached=getManualMeetbon(ordr);
+  if(!cached){showMeetbonModal('error','Geen handmatige meetbon gevonden voor dit ordernummer.');return;}
+  cached.afgeleideProvincie=enrichProvinceFromMeetbonByOrdr(cached.ordr||ordr,cached.adres);
+  showMeetbonModal('done',cached);
+}
 // ── meetbon-ticket-index (ordernummer → ticket) ─────────────────────────
 // De "Ticketnummer"-kolom in de sheet verwijst naar een ANDER ticket (automatische
 // afspraakherinnering) en is niet bruikbaar om het echte meetoverzicht-ticket te
@@ -1979,9 +2105,12 @@ function lookupMeetbonTicket(ordr){
 }
 function lookupMeetbonEmail(ordr){
   var match=lookupMeetbonTicket(ordr);
-  if(!match)return null;
-  var cached=(S.meetbonCache||{})[match.ticketId];
-  return(cached&&cached.header&&cached.header.email)||null;
+  if(match){
+    var cached=(S.meetbonCache||{})[match.ticketId];
+    if(cached&&cached.header&&cached.header.email)return cached.header.email;
+  }
+  var manual=getManualMeetbon(ordr);
+  return(manual&&manual.header&&manual.header.email)||null;
 }
 function fdIndexProgressRender(){
   var pgFd=document.getElementById('pg_fd'),pgPi=document.getElementById('pg_pi'),pgNab2=document.getElementById('pg_nab2');
@@ -2465,6 +2594,20 @@ function enrichProvinceFromMeetbonSilent(ticketId,adres){
   var prov=adres.land==='BE'?'België':pc4ToProvince(adres.pc4);
   if(!prov)return null;
   S.data.rows.forEach(function(r){var m=lookupMeetbonTicket(r.ordr);if(m&&m.ticketId===ticketId&&!r.prov){r.prov=prov;_provinceDirty=true;}});
+  return prov;
+}
+// Variant voor handmatig toegevoegde meetbonnen (geen ticketId, koppeling op ordernummer).
+function enrichProvinceFromMeetbonByOrdrSilent(ordr,adres){
+  if(!S.data||!adres||!adres.pc4)return null;
+  var prov=adres.land==='BE'?'België':pc4ToProvince(adres.pc4);
+  if(!prov)return null;
+  var norm=normOrdr(ordr);
+  S.data.rows.forEach(function(r){if(normOrdr(r.ordr)===norm&&!r.prov){r.prov=prov;_provinceDirty=true;}});
+  return prov;
+}
+function enrichProvinceFromMeetbonByOrdr(ordr,adres){
+  var prov=enrichProvinceFromMeetbonByOrdrSilent(ordr,adres);
+  if(_provinceDirty)flushProvinceRebuild();
   return prov;
 }
 function enrichProvinceFromMeetbon(ticketId,adres){
