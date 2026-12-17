@@ -1908,6 +1908,12 @@ function ensureManualMeetbonCacheReady(){
   _manualMeetbonCacheReady=loadManualMeetbonCacheDB().then(function(dbData){
     if(dbData)Object.assign(S.manualMeetbonCache,dbData);
   }).then(function(){
+    // Kan racen met de automatische bulk-ophaal (die ook vlak na page-load start) — een
+    // order kan zo alsnog (opnieuw) als "missing" geregistreerd zijn vlak voordat de
+    // handmatige cache geladen was. Nu die cache er is, die gevallen alsnog opruimen.
+    Object.keys(_missingMeetbons).forEach(function(k){
+      if(getManualMeetbon(k))clearMissingMeetbon(k);
+    });
     ['pg_fd','pg_pi'].forEach(function(id){
       var pg=document.getElementById(id);
       if(pg&&pg.classList.contains('active')){
@@ -1931,6 +1937,10 @@ var _missingMeetbons=loadMissingMeetbons();
 function saveMissingMeetbonsLS(){try{localStorage.setItem(MISSING_MEETBON_LS,JSON.stringify(_missingMeetbons));}catch(e){}}
 function recordMissingMeetbon(ordr,info){
   if(!ordr)return;
+  // Orders waarvoor al een handmatig geüploade meetbon aanwezig is NIET opnieuw als
+  // "missing" markeren — anders duikt zo'n order bij elke herladen/periode-wissel weer
+  // op in de lijst, ook al is hij allang opgelost.
+  if(getManualMeetbon(ordr))return;
   _missingMeetbons[ordr]={ordr:ordr,klant:(info&&info.klant)||'',adv:(info&&info.adv)||'',maand:(info&&info.maand)||'',reden:(info&&info.reden)||'Onbekend',ts:Date.now()};
   saveMissingMeetbonsLS();
 }
