@@ -1096,9 +1096,31 @@ function computeOrderJoin(st){
     var dmOnly=new Date(dm.getFullYear(),dm.getMonth(),dm.getDate());
     var od=new Date(o.dt);
     var odOnly=new Date(od.getFullYear(),od.getMonth(),od.getDate());
-    matched.push({adv:mRow.adv,days:Math.round((odOnly-dmOnly)/86400000),orderDate:od});
+    matched.push({adv:mRow.adv,ordr:mRow.ordr,days:Math.round((odOnly-dmOnly)/86400000),orderDate:od});
   });
   return{savedAt:st.savedAt,totalOrders:orders.length,matched:matched,unmatched:unmatched};
+}
+// Tijd tot bestelling per productgroep — zelfde idee als per adviseur, maar dan om te zien
+// of bepaalde producttypes structureel trager/sneller besteld worden (relevant voor nabel-
+// timing). Een order met meerdere productgroepen telt mee bij elke groep die erin voorkomt.
+function buildOrderDaysPerProductGroup(matched){
+  var byGroup={};
+  matched.forEach(function(m){
+    if(m.days<0||m.days>=365||!m.ordr)return;
+    var match=lookupMeetbonTicket(m.ordr);
+    var cached=(match&&S.meetbonCache&&S.meetbonCache[match.ticketId])||getManualMeetbon(m.ordr);
+    if(!cached||!cached.producten||!cached.producten.length)return;
+    var groups={};
+    cached.producten.forEach(function(p){if(p.naam)groups[productGroup(p.naam)]=1;});
+    Object.keys(groups).forEach(function(g){
+      if(!byGroup[g])byGroup[g]=[];
+      byGroup[g].push(m.days);
+    });
+  });
+  return Object.keys(byGroup).map(function(g){
+    var arr=byGroup[g];
+    return{groep:g,n:arr.length,gem:r1(arr.reduce(function(s,v){return s+v;},0)/arr.length)};
+  }).sort(function(a,b){return b.n-a.n;});
 }
 function renderOrdersPage(){
   var pg=document.getElementById('pg_ord');
@@ -1119,6 +1141,11 @@ function renderOrdersPage(){
   var advDays={};
   j.matched.forEach(function(m){if(!m.adv||m.days<0||m.days>=365)return;if(!advDays[m.adv])advDays[m.adv]=[];advDays[m.adv].push(m.days);});
   var advR=Object.keys(advDays).sort().map(function(a){var arr=advDays[a];var g=r1(arr.reduce(function(s,v){return s+v;},0)/arr.length);return '<tr><td><strong>'+a+'</strong></td><td>'+arr.length+'</td><td>'+g+' dgn</td></tr>';}).join('');
+  var prodDays=buildOrderDaysPerProductGroup(j.matched);
+  var prodDaysR=prodDays.map(function(d){return '<tr><td><strong>'+escapeHtml(d.groep)+'</strong></td><td>'+d.n+'</td><td>'+d.gem+' dgn</td></tr>';}).join('');
+  var prodDaysTable=prodDays.length?('<div class="sec" style="margin-top:16px">Gemiddelde tijd tot bestelling per productgroep</div>'+
+    '<p class="unote" style="max-width:none;text-align:left;margin-bottom:8px">Op basis van de meetbon-productdata van gekoppelde orders; een order met meerdere productgroepen telt bij elke groep mee.</p>'+
+    '<div class="scr"><table><thead><tr><th>Productgroep</th><th>Aantal gekoppeld</th><th>Gem. dagen tot bestelling</th></tr></thead><tbody>'+prodDaysR+'</tbody></table></div>'):'';
   var wd=[0,0,0,0,0,0,0];
   j.matched.forEach(function(m){var w=(m.orderDate.getDay()+6)%7;wd[w]++;});
   pg.innerHTML='<div class="sec">Besteldata</div>'+
@@ -1131,6 +1158,7 @@ function renderOrdersPage(){
     '<div class="r2"><div class="cc full"><div class="cct">Weekdag van bestelling</div><div style="height:230px"><canvas id="cOrdWd"></canvas></div></div></div>'+
     '<div class="sec" style="margin-top:16px">Gemiddelde tijd tot bestelling per adviseur</div>'+
     '<div class="scr"><table><thead><tr><th>Adviseur</th><th>Aantal gekoppeld</th><th>Gem. dagen tot bestelling</th></tr></thead><tbody>'+(advR||'<tr><td colspan="3" style="color:#999">Geen gekoppelde orders</td></tr>')+'</tbody></table></div>'+
+    prodDaysTable+
     '<div class="sec" style="margin-top:16px">Nieuw bestand toevoegen</div>'+
     orderDropzoneHTML();
   mkChart('cOrdDays',{type:'bar',data:{labels:bLbl,datasets:[{data:bCount,backgroundColor:'#F59901',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'#f0f0f0'}}}}});
@@ -1528,6 +1556,24 @@ function buildTopProductsPerAdviseur(entries){
     return{adv:a,top:top};
   }).sort(function(x,y){return(y.top[0]?y.top[0][1]:0)-(x.top[0]?x.top[0][1]:0);});
 }
+// Productmix per provincie: welke productgroepen worden waar het meest ingemeten, los van
+// de conversie-cijfers die de Provincie-tab al op orderniveau toont. Provincie komt uit de
+// afgeleide provincie (postcode van de meetbon, of al bekend uit de bellijst).
+function buildProductGroupByProvince(entries){
+  var byProv={};
+  entries.forEach(function(x){
+    if(!x.prov||!x.p.naam)return;
+    if(!byProv[x.prov])byProv[x.prov]={groups:{},n:0};
+    byProv[x.prov].n++;
+    var g=productGroup(x.p.naam);
+    byProv[x.prov].groups[g]=(byProv[x.prov].groups[g]||0)+1;
+  });
+  return Object.keys(byProv).map(function(prov){
+    var d=byProv[prov];
+    var top=Object.entries(d.groups).sort(function(a,b){return b[1]-a[1];}).slice(0,3);
+    return{prov:prov,n:d.n,top:top};
+  }).sort(function(a,b){return b.n-a.n;});
+}
 // Conversie per adviseur per product: "besteld" is bekend per ORDER (uit de bellijst), niet
 // per product — als de order besteld is, telt elk ingemeten product van die order als besteld.
 function buildAdvProductConversion(entries){
@@ -1548,8 +1594,8 @@ function renderProductInsights(){
   ensureMeetbonCache();
   var cache=S.meetbonCache;
   var key=getFdKey();
-  var ticketAdvMap={},ticketBestMap={},periodTicketSet={};
-  (window._fdRows||[]).forEach(function(r){var m=lookupMeetbonTicket(r.ordr);if(m){ticketAdvMap[m.ticketId]=r.adv;ticketBestMap[m.ticketId]=!!r.isB;periodTicketSet[m.ticketId]=true;}});
+  var ticketAdvMap={},ticketBestMap={},ticketProvMap={},periodTicketSet={};
+  (window._fdRows||[]).forEach(function(r){var m=lookupMeetbonTicket(r.ordr);if(m){ticketAdvMap[m.ticketId]=r.adv;ticketBestMap[m.ticketId]=!!r.isB;ticketProvMap[m.ticketId]=r.prov;periodTicketSet[m.ticketId]=true;}});
   var tickets=Object.keys(cache).filter(function(t){return periodTicketSet[t];});
   var idxProgress=(_indexState.running||_indexState.error)?(
     '<div class="ibox ibl" style="margin-bottom:12px"><div class="it">'+(_indexState.running?'&#8987; Ticket-index opbouwen…':'&#9888;&#65039; Index opbouwen mislukt')+'</div>'+
@@ -1572,7 +1618,8 @@ function renderProductInsights(){
     // "besteld" komt uit de bellijst (hele order), niet per product — als de order besteld is,
     // nemen we aan dat alle ingemeten producten van die order zijn besteld (zo gevraagd).
     var besteld=ticketBestMap.hasOwnProperty(t)?ticketBestMap[t]:null;
-    (cache[t].producten||[]).forEach(function(p){entries.push({adv:adv,p:p,besteld:besteld});});
+    var prov=ticketProvMap[t]||cache[t].afgeleideProvincie||null;
+    (cache[t].producten||[]).forEach(function(p){entries.push({adv:adv,p:p,besteld:besteld,prov:prov});});
   });
   var allProd=entries.map(function(x){return x.p;});
   if(!allProd.length){
@@ -1619,6 +1666,14 @@ function renderProductInsights(){
   var groupTable=groupConv.length?('<div class="sec" style="margin-top:4px">Productgroepen &mdash; ingemeten &amp; conversie</div>'+
     '<p class="unote" style="max-width:none;text-align:left;margin-bottom:8px">Alle ingemeten producten samengevoegd per groep (bv. alle plissévarianten als &eacute;&eacute;n "Plisségordijnen").</p>'+
     '<div class="scr"><table><thead><tr><th>Productgroep</th><th>Ingemeten</th><th>Besteld</th><th>Conversie</th></tr></thead><tbody>'+groupRows+'</tbody></table></div>'):'';
+  var provGroup=buildProductGroupByProvince(entries);
+  var provGroupRows=provGroup.map(function(d){
+    var cells=[0,1,2].map(function(i){return d.top[i]?'<td>'+escapeHtml(d.top[i][0])+' <span style="color:#aaa">('+d.top[i][1]+'&times;)</span></td>':'<td style="color:#ddd">—</td>';}).join('');
+    return '<tr><td><strong>'+escapeHtml(d.prov)+'</strong></td><td>'+d.n+'</td>'+cells+'</tr>';
+  }).join('');
+  var provGroupTable=provGroup.length?('<div class="sec" style="margin-top:4px">Productmix per provincie</div>'+
+    '<p class="unote" style="max-width:none;text-align:left;margin-bottom:8px">Meest ingemeten productgroepen per (van de meetbon afgeleide) provincie — alleen orders waarvan de provincie al bekend is.</p>'+
+    '<div class="scr"><table><thead><tr><th>Provincie</th><th>Producten</th><th>#1</th><th>#2</th><th>#3</th></tr></thead><tbody>'+provGroupRows+'</tbody></table></div>'):'';
   root.innerHTML=progress+
     '<div class="kg">'+
     kpi('ka',tickets.length.toString(),'Meetbonnen opgehaald',(window._fdMonths||[]).join(' & ')||'gekozen periode')+
@@ -1635,7 +1690,7 @@ function renderProductInsights(){
     '<div class="cc"><div class="cct">Type bediening</div>'+rankList(bedT)+'</div>'+
     '<div class="cc"><div class="cct">Type systeem</div>'+rankList(sysT)+'</div>'+
     '</div>'+
-    advTable+topPerAdvTable+advConvTable;
+    advTable+topPerAdvTable+advConvTable+provGroupTable;
   if(kleurT.length)mkChart('cPiKleur',{type:'doughnut',data:{labels:kleurT.slice(0,8).map(function(x){return x[0];}),datasets:[{data:kleurT.slice(0,8).map(function(x){return x[1];}),backgroundColor:CAT,borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{font:{size:10},boxWidth:10}}}}});
 }
 var FD_SORT={dir:0};
@@ -1914,10 +1969,11 @@ function ensureManualMeetbonCacheReady(){
     Object.keys(_missingMeetbons).forEach(function(k){
       if(getManualMeetbon(k))clearMissingMeetbon(k);
     });
-    ['pg_fd','pg_pi'].forEach(function(id){
+    ['pg_fd','pg_pi','pg_ord'].forEach(function(id){
       var pg=document.getElementById(id);
       if(pg&&pg.classList.contains('active')){
         if(id==='pg_fd'){renderFdTable();renderMissingMeetbons();}
+        else if(id==='pg_ord'){renderOrdersPage();}
         else{renderProductInsights();}
       }
     });
@@ -2030,10 +2086,11 @@ function ensureMeetbonCacheReady(){
   }).then(function(){
     // De cache kan ondertussen al (deels, leeg) gebruikt zijn om tabbladen te renderen —
     // nu alsnog verversen met de net geladen/gemigreerde data.
-    ['pg_fd','pg_pi'].forEach(function(id){
+    ['pg_fd','pg_pi','pg_ord'].forEach(function(id){
       var pg=document.getElementById(id);
       if(pg&&pg.classList.contains('active')){
         if(id==='pg_fd'){renderFdTable();renderMissingMeetbons();}
+        else if(id==='pg_ord'){renderOrdersPage();}
         else{renderProductInsights();}
       }
     });
@@ -2123,10 +2180,11 @@ function lookupMeetbonEmail(ordr){
   return(manual&&manual.header&&manual.header.email)||null;
 }
 function fdIndexProgressRender(){
-  var pgFd=document.getElementById('pg_fd'),pgPi=document.getElementById('pg_pi'),pgNab2=document.getElementById('pg_nab2');
+  var pgFd=document.getElementById('pg_fd'),pgPi=document.getElementById('pg_pi'),pgNab2=document.getElementById('pg_nab2'),pgOrd=document.getElementById('pg_ord');
   if(pgFd&&pgFd.classList.contains('active'))renderFdTable();
   if(pgPi&&pgPi.classList.contains('active'))renderProductInsights();
   if(pgNab2&&pgNab2.classList.contains('active'))renderNabActie();
+  if(pgOrd&&pgOrd.classList.contains('active'))renderOrdersPage();
 }
 function renderNabActie(){
   var pg=document.getElementById('pg_nab2');
@@ -2140,17 +2198,18 @@ function renderNabActie(){
   });
   var totaal=REDEN_ACTIE_CATS.reduce(function(s,c){return s+groups[c.name].length;},0);
   var sections=REDEN_ACTIE_CATS.map(function(c){
-    var list=groups[c.name];
+    var list=groups[c.name].slice().sort(function(a,b){return (b.waarde||0)-(a.waarde||0);});
     if(!list.length)return'';
+    var catWaarde=list.reduce(function(s,r){return s+(r.waarde||0);},0);
     var rowsHtml=list.map(function(r){
       var email=lookupMeetbonEmail(r.ordr);
-      return '<tr><td><strong>'+escapeHtml(r.klant||'—')+'</strong></td><td>'+escapeHtml(r.ordr||'—')+'</td><td>'+escapeHtml(r.adv||'')+'</td><td>'+escapeHtml(r.maand)+'</td><td>'+(email?'<a href="mailto:'+escapeHtml(email)+'">'+escapeHtml(email)+'</a>':'<span style="color:#bbb;font-size:11px">nog niet bekend</span>')+'</td></tr>';
+      return '<tr><td><strong>'+escapeHtml(r.klant||'—')+'</strong></td><td>'+escapeHtml(r.ordr||'—')+'</td><td>'+escapeHtml(r.adv||'')+'</td><td>'+(r.waarde?ef(r.waarde):'—')+'</td><td>'+escapeHtml(r.maand)+'</td><td>'+(email?'<a href="mailto:'+escapeHtml(email)+'">'+escapeHtml(email)+'</a>':'<span style="color:#bbb;font-size:11px">nog niet bekend</span>')+'</td></tr>';
     }).join('');
-    return '<div class="sec sgr">'+escapeHtml(c.name)+' ('+list.length+')</div>'+
-      '<div class="scr"><table><thead><tr><th>Klant</th><th>Order</th><th>Adviseur</th><th>Maand</th><th>E-mail</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>';
+    return '<div class="sec sgr">'+escapeHtml(c.name)+' ('+list.length+'&nbsp;&mdash;&nbsp;'+ef(catWaarde)+')</div>'+
+      '<div class="scr"><table><thead><tr><th>Klant</th><th>Order</th><th>Adviseur</th><th>Bedrag</th><th>Maand</th><th>E-mail</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>';
   }).join('');
   pg.innerHTML='<div class="sec sgr">&#128222; Nabellen &mdash; actie nodig</div>'+
-    '<div class="ibox ibl"><div class="it">&#8505;&#65039; Wie heeft actie nodig?</div><p>Klanten die nog niet besteld hebben, gegroepeerd op reden ('+REDEN_ACTIE_CATS.map(function(c){return c.name;}).join(', ')+'). E-mailadres komt uit de meetbon en verschijnt zodra die is opgehaald.</p></div>'+
+    '<div class="ibox ibl"><div class="it">&#8505;&#65039; Wie heeft actie nodig?</div><p>Klanten die nog niet besteld hebben, gegroepeerd op reden ('+REDEN_ACTIE_CATS.map(function(c){return c.name;}).join(', ')+'), binnen elke groep gesorteerd op orderbedrag (hoogste eerst) zodat je ziet wie het meeste omzet vertegenwoordigt. E-mailadres komt uit de meetbon en verschijnt zodra die is opgehaald.</p></div>'+
     (totaal?sections:'<p class="unote" style="max-width:none;text-align:left">Geen rijen met een van deze redenen gevonden.</p>');
 }
 // Gedeeld tussen ticket-index-opbouw en bulk-meetbon-ophalen: beide lopen vlak na elkaar
